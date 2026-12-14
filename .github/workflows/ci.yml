@@ -40,7 +40,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Détection de secrets (gitleaks)
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -65,7 +65,7 @@ jobs:
         working-directory: infra/terraform
     steps:
       - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: "~1.15.0"
           terraform_wrapper: false
@@ -79,7 +79,7 @@ jobs:
             terraform -chdir="${root}" validate
             echo "::endgroup::"
           done
-      - uses: terraform-linters/setup-tflint@v4
+      - uses: terraform-linters/setup-tflint@v6
       - name: Lint (tflint)
         run: |
           tflint --init --config "$(pwd)/.tflint.hcl"
