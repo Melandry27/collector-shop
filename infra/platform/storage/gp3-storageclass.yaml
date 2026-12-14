@@ -1,0 +1,17 @@
+# StorageClass par défaut du cluster (pilote EBS CSI, add-on EKS créé par Terraform).
+# Appliquée par scripts/session-start.sh une fois le cluster créé.
+# Les volumes sont chiffrés et supprimés avec leur PVC (reclaimPolicy: Delete) :
+# scripts/session-end.sh supprime les PVC avant terraform destroy.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: "true"
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true

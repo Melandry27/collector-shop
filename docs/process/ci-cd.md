@@ -83,7 +83,7 @@ Les colonnes « Bloque » indiquent ce qui fait échouer l'étape et donc empêc
 | 1 | **commitlint** (hook husky en local, job CI sur la plage de commits de la PR) | Commit, PR | Message hors Conventional Commits ou scope non autorisé | Hygiène de l'historique (IQ2, indirect) | **En place** (job `commitlint`). Il n'est pas dans les vérifications requises de `main` (voir 5) |
 | 2 | **gitleaks** | PR, push sur `main` | Tout secret détecté dans les commits | IQ3 | **En place** (job `secrets-scan`, vérification requise) |
 | 3 | **Lint** (`npm run lint`) | PR | Erreur de lint | IQ2 | **En place** pour le câblage ; les workspaces n'ont pas encore de script `lint`, l'étape ne vérifie donc rien avant S2-07 |
-| 4 | **Tests unitaires** avec couverture (`npm test`, Jest `--coverage`) | PR | Un test échoue | IQ1 | **En place** pour le câblage, sans test avant S2-07 ; la couverture reste **à faire** |
+| 4 | **Tests unitaires** avec couverture (`npm test`, Vitest `--coverage`) | PR | Un test échoue | IQ1 | **En place** : tests des squelettes depuis S2-07 ; publication de la couverture dans SonarCloud **à faire** (S2-08) |
 | 5 | **SonarCloud**, quality gate | PR | Couverture du nouveau code < 80 %, note de maintenabilité < A, duplication > 3 %, point sensible non revu | IQ1, IQ2, IQ3 (SAST) | **À faire** (S2-08) |
 | 6 | **CodeQL** | PR, push sur `main`, hebdomadaire | Aucun blocage aujourd'hui : les alertes apparaissent dans l'onglet Security, mais CodeQL n'est pas une vérification requise de `main` (voir section 5) | IQ3 | **En place** (configuration par défaut de GitHub) |
 | 7 | **Tests d'intégration et d'acceptation** (`npm run test:integration`, Supertest + Testcontainers : PostgreSQL et RabbitMQ éphémères) | PR | Un test échoue | Preuve de non-régression (critère C7) | **À faire** : le script racine existe, aucun test avant S3 |
@@ -109,7 +109,9 @@ Les étapes 3 à 10 s'exécutent dans des jobs parallèles quand elles sont ind�
 
 ### 3.3 Hors pipeline : l'infrastructure
 
-Terraform n'est pas lancé automatiquement. Dans le Learner Lab, l'infrastructure est créée au début de chaque session et détruite à la fin ([ADR-0004](../adr/0004-learner-lab.md)). `terraform plan` peut s'exécuter en PR (lecture seule) ; **`apply` et `destroy` restent des actions manuelles** décidées par l'utilisateur. Le job de déploiement vérifie d'abord que le cluster existe (`aws eks describe-cluster`) et se termine proprement avec un message explicite sinon, pour qu'une session sans infrastructure ne fasse pas échouer la fusion.
+Terraform n'est pas lancé automatiquement. Le job `terraform` de la CI (depuis S2-01) vérifie seulement le code des deux racines, sans accès AWS : `terraform fmt -check`, `terraform validate` (init sans backend) et `tflint`. Il n'est pas encore dans les vérifications requises de `main` (S2-08).
+
+Dans le Learner Lab, l'infrastructure est créée au début de chaque session et détruite à la fin ([ADR-0004](../adr/0004-learner-lab.md)). `terraform plan` peut s'exécuter en PR (lecture seule) ; **`apply` et `destroy` restent des actions manuelles** décidées par l'utilisateur. Le job de déploiement vérifie d'abord que le cluster existe (`aws eks describe-cluster`) et se termine proprement avec un message explicite sinon, pour qu'une session sans infrastructure ne fasse pas échouer la fusion.
 
 ## 4. Accès du pipeline à AWS
 
