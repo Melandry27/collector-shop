@@ -10,6 +10,19 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     open-pull-requests-limit: 5
+    # Décision du 14/12/2026 : pas de version majeure de TypeScript, ESLint ni des
+    # types Node avant le rendu (janvier 2027). Correctifs et mineures restent proposés.
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@eslint/js"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript-eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"
@@ -25,6 +38,11 @@ updates:
       interval: weekly
     commit-message:
       prefix: "chore(deps)"
+    # Images alignées sur Node 24 LTS (.nvmrc, CI) : pas de version majeure de Node
+    # avant le rendu ; les mises à jour de l'image node:24-alpine restent proposées.
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: terraform
     directories:
