@@ -3,7 +3,8 @@
 # Pour tester aussi les images des 3 applications : docker compose --profile apps up -d --build
 services:
   postgres:
-    image: postgres:16-alpine
+    # Même version majeure que RDS (infra/terraform/environments/dev, db_engine_version)
+    image: postgres:17-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
