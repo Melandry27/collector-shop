@@ -14,6 +14,11 @@ RUN npm run build -w @collector/web-app
 
 # 2. Service des fichiers statiques par nginx, sans privilèges (port 8080, utilisateur nginx)
 FROM nginxinc/nginx-unprivileged:1.31-alpine
+# Correctifs Alpine publiés après l'image de base (27 CVE HIGH/CRITICAL corrigées
+# relevées par Trivy le 14/12/2026), puis retour à l'utilisateur non root de l'image.
+USER root
+RUN apk upgrade --no-cache
+USER 101
 # Configuration d'exécution servie sur /config.js (voir docker/default.conf.template).
 # Valeurs relatives par défaut : le front, les API et Keycloak sont derrière la même ALB.
 ENV API_CATALOG_URL=/api/catalog \

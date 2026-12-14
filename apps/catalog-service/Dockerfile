@@ -39,6 +39,11 @@ COPY --from=deps /repo ./
 COPY --from=build /repo/packages/contracts/dist packages/contracts/dist
 COPY --from=build /repo/packages/nest-common/dist packages/nest-common/dist
 COPY --from=build /repo/apps/catalog-service/dist apps/catalog-service/dist
+# npm, npx et corepack ne servent pas à l'exécution : les retirer réduit la surface
+# d'attaque (le tar embarqué par npm portait 22 CVE HIGH, scan Trivy du 14/12/2026).
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+ && apk upgrade --no-cache
 # Les fichiers appartiennent à root et sont en lecture seule pour l'utilisateur node.
 USER node
 EXPOSE 3000
