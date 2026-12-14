@@ -1,5 +1,5 @@
-# Pipeline CI minimal (S1-02). Il sera complété en S2-08 :
-# SonarCloud, tests d'intégration, build et scan Trivy des images, push ECR.
+# Pipeline CI (S1-02, complété en S2-08). Référence : docs/process/ci-cd.md, section 3.1.
+# Les tests d'intégration (Testcontainers) seront ajoutés avec les premiers tests en S3-06.
 name: CI
 
 on:
@@ -25,7 +25,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - run: npm install --no-audit --no-fund
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - name: Vérifier les messages de commit (Conventional Commits)
         run: npx commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose
 
@@ -44,6 +45,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # Étapes 3, 4 et 10 : lint, tests unitaires avec couverture, build, typage.
   lint-test-build:
     runs-on: ubuntu-latest
     steps:
@@ -51,10 +53,116 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - run: npm install --no-audit --no-fund
+          cache: npm
+      # npm ci : installation exacte du package-lock.json, échec s'il n'est pas à jour.
+      - run: npm ci --no-audit --no-fund
       - run: npm run lint
-      - run: npm test
+      - name: Tests unitaires avec couverture (un coverage/lcov.info par espace de travail)
+        run: npm run test:cov
       - run: npm run build
+      # Après le build : le typage des tests suppose les paquets partagés compilés.
+      - run: npm run typecheck
+      - name: Conserver les rapports de couverture pour SonarCloud
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: |
+            apps/*/coverage/lcov.info
+            packages/*/coverage/lcov.info
+          retention-days: 3
+          if-no-files-found: error
+
+  # Étape 5 : analyse statique et quality gate (bloquante : -Dsonar.qualitygate.wait=true).
+  sonarcloud:
+    needs: lint-test-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Historique complet : attribution des lignes au nouveau code.
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage
+      - name: Vérifier la présence du jeton SonarCloud
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "${SONAR_TOKEN}" ]; then
+            echo "::error::Secret SONAR_TOKEN absent : le créer sur sonarcloud.io et l'ajouter aux secrets Actions et Dependabot du dépôt (voir docs/process/ci-cd.md)."
+            exit 1
+          fi
+      - name: Analyse SonarCloud et quality gate
+        # Action tierce de sécurité : épinglée par SHA de commit (v8.5.1).
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+        with:
+          args: >
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
+
+  # Étapes 8 et 9 : build de chaque image (non poussée) et scan Trivy bloquant.
+  images:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [web-app, catalog-service, notification-service]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build de l'image
+        run: |
+          docker build \
+            -f apps/${{ matrix.app }}/Dockerfile \
+            --build-arg APP_VERSION=${{ github.sha }} \
+            -t collector/${{ matrix.app }}:${{ github.sha }} .
+          docker image ls collector/${{ matrix.app }}
+      # trivy-action est épinglée par SHA de commit (v0.36.0) : en mars 2026, 76 de ses
+      # étiquettes de version ont été réécrites vers un code malveillant (CVE-2026-33634).
+      - name: Rapport Trivy complet (SARIF, onglet Security)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: collector/${{ matrix.app }}:${{ github.sha }}
+          format: sarif
+          output: trivy-${{ matrix.app }}.sarif
+          exit-code: "0"
+      - name: Publier le rapport dans l'onglet Security
+        # Les PR Dependabot n'ont pas le droit d'écrire dans l'onglet Security.
+        if: always() && github.actor != 'dependabot[bot]'
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-${{ matrix.app }}.sarif
+          category: trivy-image-${{ matrix.app }}
+      - name: Trivy bloquant (CRITICAL et HIGH avec correctif disponible)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: collector/${{ matrix.app }}:${{ github.sha }}
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          # Base de vulnérabilités déjà téléchargée par l'étape précédente.
+          skip-setup-trivy: true
+
+  # Étape 9 (suite) : configuration Terraform, manifestes et charts (infra/).
+  trivy-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Trivy config (CRITICAL et HIGH bloquants, écarts acceptés dans .trivyignore.yaml)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        env:
+          TRIVY_IGNOREFILE: .trivyignore.yaml
+        with:
+          scan-type: config
+          scan-ref: infra
+          severity: CRITICAL,HIGH
+          exit-code: "1"
 
   # Terraform : format, validation et lint des deux racines (S2-01). Aucun accès AWS :
   # init sans backend, ni plan ni apply (actions manuelles, ADR-0004).
