@@ -14,7 +14,7 @@
 # Usage : ./scripts/session-end.sh [--yes]   (--yes : pas de confirmation)
 set -euo pipefail
 
-REGION="${AWS_REGION:-us-east-1}"
+REGION="us-east-1" # fixe : même région que Terraform (ADR-0004)
 CLUSTER_NAME="collector-dev"
 TIMEOUT_SECONDS=600
 
@@ -26,7 +26,7 @@ for arg in "$@"; do
   case "${arg}" in
     --yes) assume_yes=true ;;
     -h | --help)
-      sed -n '2,15p' "$0"
+      sed -n '2,14p' "$0"
       exit 0
       ;;
     *)
