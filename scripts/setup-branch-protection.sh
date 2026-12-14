@@ -2,6 +2,9 @@
 # Protège la branche main : PR obligatoire, CI verte requise, historique linéaire.
 # Prérequis : gh auth login. Sur un dépôt privé, nécessite GitHub Pro (inclus dans le GitHub Student Developer Pack).
 # Usage : ./scripts/setup-branch-protection.sh <owner>/<repo>
+# À relancer après chaque ajout de job requis (S2-08 : sonarcloud, images, trivy-config,
+# terraform, commitlint, CodeQL). Créer le secret SONAR_TOKEN avant : sinon toutes les PR
+# restent bloquées par le job sonarcloud.
 set -euo pipefail
 REPO="${1:?Usage: $0 <owner>/<repo>}"
 
@@ -11,7 +14,18 @@ gh api -X PUT "repos/${REPO}/branches/main/protection" \
 {
   "required_status_checks": {
     "strict": true,
-    "contexts": ["lint-test-build", "secrets-scan"]
+    "contexts": [
+      "commitlint",
+      "secrets-scan",
+      "lint-test-build",
+      "sonarcloud",
+      "images (web-app)",
+      "images (catalog-service)",
+      "images (notification-service)",
+      "trivy-config",
+      "terraform",
+      "CodeQL"
+    ]
   },
   "enforce_admins": false,
   "required_pull_request_reviews": {
