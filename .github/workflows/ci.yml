@@ -79,7 +79,7 @@ jobs:
             terraform -chdir="${root}" validate
             echo "::endgroup::"
           done
-      - uses: terraform-linters/setup-tflint@v4
+      - uses: terraform-linters/setup-tflint@v6
       - name: Lint (tflint)
         run: |
           tflint --init --config "$(pwd)/.tflint.hcl"
