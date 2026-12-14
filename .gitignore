@@ -21,6 +21,8 @@ coverage/
 !*.tfvars.example
 .terraform.lock.hcl.bak
 crash.log
+# backend du socle : créé à la main après le premier apply (voir infra/terraform/README.md)
+infra/terraform/bootstrap/backend.tf
 
 # Kubernetes / Helm
 kubeconfig*

@@ -1,0 +1,15 @@
+# Étape 2 du bootstrap (voir ../README.md) : après le premier apply en state local,
+# copier ce fichier en backend.tf puis migrer le state dans le bucket qu'il vient de créer :
+#
+#   cp backend.tf.example backend.tf
+#   terraform init -migrate-state -backend-config="bucket=$(terraform output -raw state_bucket)"
+#
+# backend.tf n'est pas versionné : le premier apply doit pouvoir se faire sans bucket.
+terraform {
+  backend "s3" {
+    key          = "bootstrap/terraform.tfstate"
+    region       = "us-east-1"
+    encrypt      = true
+    use_lockfile = true
+  }
+}
