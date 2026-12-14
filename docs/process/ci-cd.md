@@ -109,7 +109,9 @@ Les étapes 3 à 10 s'exécutent dans des jobs parallèles quand elles sont ind�
 
 ### 3.3 Hors pipeline : l'infrastructure
 
-Terraform n'est pas lancé automatiquement. Dans le Learner Lab, l'infrastructure est créée au début de chaque session et détruite à la fin ([ADR-0004](../adr/0004-learner-lab.md)). `terraform plan` peut s'exécuter en PR (lecture seule) ; **`apply` et `destroy` restent des actions manuelles** décidées par l'utilisateur. Le job de déploiement vérifie d'abord que le cluster existe (`aws eks describe-cluster`) et se termine proprement avec un message explicite sinon, pour qu'une session sans infrastructure ne fasse pas échouer la fusion.
+Terraform n'est pas lancé automatiquement. Le job `terraform` de la CI (depuis S2-01) vérifie seulement le code des deux racines, sans accès AWS : `terraform fmt -check`, `terraform validate` (init sans backend) et `tflint`. Il n'est pas encore dans les vérifications requises de `main` (S2-08).
+
+Dans le Learner Lab, l'infrastructure est créée au début de chaque session et détruite à la fin ([ADR-0004](../adr/0004-learner-lab.md)). `terraform plan` peut s'exécuter en PR (lecture seule) ; **`apply` et `destroy` restent des actions manuelles** décidées par l'utilisateur. Le job de déploiement vérifie d'abord que le cluster existe (`aws eks describe-cluster`) et se termine proprement avec un message explicite sinon, pour qu'une session sans infrastructure ne fasse pas échouer la fusion.
 
 ## 4. Accès du pipeline à AWS
 

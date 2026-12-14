@@ -55,3 +55,32 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  # Terraform : format, validation et lint des deux racines (S2-01). Aucun accès AWS :
+  # init sans backend, ni plan ni apply (actions manuelles, ADR-0004).
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.15.0"
+          terraform_wrapper: false
+      - name: Format (terraform fmt)
+        run: terraform fmt -check -recursive -diff
+      - name: Validation (terraform validate)
+        run: |
+          for root in bootstrap environments/dev; do
+            echo "::group::${root}"
+            terraform -chdir="${root}" init -backend=false -input=false
+            terraform -chdir="${root}" validate
+            echo "::endgroup::"
+          done
+      - uses: terraform-linters/setup-tflint@v4
+      - name: Lint (tflint)
+        run: |
+          tflint --init --config "$(pwd)/.tflint.hcl"
+          tflint --recursive --config "$(pwd)/.tflint.hcl"
