@@ -12,7 +12,7 @@
 # Ce script ne lance jamais terraform apply ni destroy.
 set -euo pipefail
 
-REGION="${AWS_REGION:-us-east-1}"
+REGION="us-east-1" # fixe : même région que Terraform (ADR-0004)
 PROJECT="collector"
 ENVIRONMENT="dev"
 CLUSTER_NAME="${PROJECT}-${ENVIRONMENT}"
@@ -27,7 +27,7 @@ for arg in "$@"; do
   case "${arg}" in
     --github-secrets) set_github_secrets=true ;;
     -h | --help)
-      sed -n '2,13p' "$0"
+      sed -n '2,12p' "$0"
       exit 0
       ;;
     *)
@@ -81,7 +81,7 @@ if [[ "${set_github_secrets}" == true ]]; then
   for pair in AWS_ACCESS_KEY_ID:aws_access_key_id AWS_SECRET_ACCESS_KEY:aws_secret_access_key AWS_SESSION_TOKEN:aws_session_token; do
     secret_name="${pair%%:*}"
     config_key="${pair##*:}"
-    value="$(aws configure get "${config_key}" --profile "${profile}")"
+    value="$(aws configure get "${config_key}" --profile "${profile}" || true)"
     [[ -n "${value}" ]] || fail "${config_key} vide dans le profil ${profile}."
     # La valeur passe par l'entrée standard : elle n'apparaît ni dans la ligne de commande ni dans l'historique.
     printf '%s' "${value}" | gh secret set "${secret_name}" --env "${GITHUB_ENVIRONMENT}"

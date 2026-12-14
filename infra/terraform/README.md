@@ -81,6 +81,7 @@ Puis vérifier dans la console : ni cluster, ni base, ni ALB, ni volume EBS orph
 |---|---|---|
 | Rôles IAM | LabRole pour le cluster, les nœuds et, par héritage, les pods | Un rôle par composant (Pod Identity ou IRSA), moindre privilège |
 | Réseau | Nœuds en sous-réseaux publics, pas de NAT Gateway | Nœuds en sous-réseaux privés, une NAT Gateway par zone |
+| API Kubernetes | Point d'accès public ouvert à toute adresse (authentification IAM) | Accès privé, ou point d'accès public limité à des plages d'adresses |
 | Base | Mono-AZ, sans sauvegarde ni protection contre la suppression | Multi-AZ, sauvegardes, `deletion_protection` |
 | Certificat | Auto-signé, clé privée dans le state (bucket chiffré) | Domaine + certificat ACM validé par DNS |
 | Secrets Kubernetes | Chiffrement par défaut d'EKS | Chiffrement d'enveloppe avec une clé KMS gérée par le client |

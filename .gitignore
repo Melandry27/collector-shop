@@ -18,6 +18,9 @@ coverage/
 *.tfstate
 *.tfstate.*
 *.tfvars
+# Plans enregistrés : ils contiennent les secrets en clair
+tfplan
+*.tfplan
 !*.tfvars.example
 .terraform.lock.hcl.bak
 crash.log
