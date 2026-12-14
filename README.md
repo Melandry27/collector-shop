@@ -4,7 +4,10 @@ POC de la plateforme Collector.shop : vente d'objets de collection entre particu
 
 Projet réalisé dans le cadre du bloc « Superviser et assurer le développement des applications logicielles » (MAALSI), rôle Lead Developer.
 
-![CI](https://github.com/Melandry27/collector-shop/actions/workflows/ci.yml/badge.svg)
+[![CI](https://github.com/Melandry27/collector-shop/actions/workflows/ci.yml/badge.svg)](https://github.com/Melandry27/collector-shop/actions/workflows/ci.yml)
+[![CD](https://github.com/Melandry27/collector-shop/actions/workflows/cd.yml/badge.svg)](https://github.com/Melandry27/collector-shop/actions/workflows/cd.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=Melandry27_collector-shop&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=Melandry27_collector-shop)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=Melandry27_collector-shop&metric=coverage)](https://sonarcloud.io/summary/new_code?id=Melandry27_collector-shop)
 
 ## Fonctionnalité métier du POC
 
