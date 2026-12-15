@@ -50,7 +50,7 @@ flowchart LR
 | Jeton `catalog-api` | obtenu en 604 ms ; signature RS256 vérifiée avec la JWKS ; `iss`, `exp`, `azp` corrects ; jeton altéré rejeté |
 | Front et Keycloak sur un seul ALB | oui (règles : `/auth` priorité 1, `/*` priorité 2) |
 
-Connexion PKCE de bout en bout dans le navigateur : à consigner après la vérification dans Chrome (URL `https://<dns>/auth/realms/collector/account`).
+**PKCE validé dans le navigateur (Chrome, certificat auto-signé accepté)** : flux Authorization Code + PKCE S256 complet (redirection 302, code, échange contre un jeton) et connexion de `demo-seller` sur `https://<dns>/auth/realms/collector/account`. La console du compte a d'abord répondu 401 (voir difficultés) ; après correction, le jeton d'exemple de chaque utilisateur de démo porte `aud = account` et `resource_access.account`, avec le rôle métier conservé.
 
 ## 6. Difficultés rencontrées
 
@@ -59,11 +59,12 @@ Connexion PKCE de bout en bout dans le navigateur : à consigner après la véri
 | Opérateur en `CrashLoopBackOff` | L'opérateur 26.8.2 attend les CRD `KeycloakOIDCClient` et `KeycloakSAMLClient` (`v2alpha1`), absentes de mon premier kustomize | Ajout des deux fichiers de CRD de la même version ; redémarrage de l'opérateur |
 | `/auth` renvoyait la page du front | Dans un groupe d'ALB, la règle `/*` du front (priorité 1, ordre alphabétique des Ingress) passait avant `/auth` | Annotation `group.order` : Keycloak 10, front 100 ; règles recréées (`/auth` priorité 1) |
 | Avertissement « migrate to v2beta1 » | `v2alpha1` est dépréciée | `v2beta1` (servie par les CRD) utilisée pour `Keycloak` et `KeycloakRealmImport` |
+| Console du compte : 401 sur `/auth/realms/collector/account/*` (`supportedLocales`, `?userProfileMetadata=true`) | Les utilisateurs importés n'avaient que leur rôle métier : sans `default-roles-collector` (qui contient `view-profile` et `manage-account`), l'audience `account` est absente du jeton | `default-roles-collector` ajouté aux `realmRoles` des 3 utilisateurs dans `collector-realm.json` (en plus de `seller`, `buyer`, `admin`). Correction appliquée en direct par l'API d'administration (role-mappings) puis contrôlée avec un jeton d'exemple (`evaluate-scopes/generate-example-access-token`) : `aud = account` pour les 3 utilisateurs |
 | Mots de passe de démo | Interdits dans le JSON du dépôt | Générés après l'import par l'API d'administration (`set-demo-secrets.sh`), rangés dans un Secret |
 
 ## 7. Limites
 
-Une seule instance, sans haute disponibilité ; base sur l'instance RDS partagée ; certificat auto-signé ; administrateur initial temporaire ; session de 4 h, tout est recréé à chaque session (realm réimporté). Le secret du client `catalog-api` est régénéré à chaque import.
+Une seule instance, sans haute disponibilité ; base sur l'instance RDS partagée ; certificat auto-signé ; administrateur initial temporaire ; session de 4 h, tout est recréé à chaque session (realm réimporté). Le secret du client `catalog-api` est régénéré à chaque import. **Marge mémoire** : le Job d'import demande environ 1 Gi ; une fois la pile de monitoring installée (requests mémoire à 63 % et 80 % des nœuds), un import de realm de test est resté `Pending` (`2 Insufficient memory`). Le correctif du JSON a donc été contrôlé en direct, mais pas par un nouvel import ; à rejouer au prochain démarrage de session, avant d'installer le monitoring.
 
 ## 8. Décision et comparaison
 

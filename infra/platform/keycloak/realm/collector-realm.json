@@ -53,7 +53,7 @@
       "firstName": "Vendeur",
       "lastName": "Démo",
       "email": "demo-seller@collector.test",
-      "realmRoles": ["seller"]
+      "realmRoles": ["default-roles-collector", "seller"]
     },
     {
       "username": "demo-buyer",
@@ -62,7 +62,7 @@
       "firstName": "Acheteur",
       "lastName": "Démo",
       "email": "demo-buyer@collector.test",
-      "realmRoles": ["buyer"]
+      "realmRoles": ["default-roles-collector", "buyer"]
     },
     {
       "username": "demo-admin",
@@ -71,7 +71,7 @@
       "firstName": "Admin",
       "lastName": "Démo",
       "email": "demo-admin@collector.test",
-      "realmRoles": ["admin"]
+      "realmRoles": ["default-roles-collector", "admin"]
     }
   ]
 }
