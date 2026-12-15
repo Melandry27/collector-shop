@@ -1,0 +1,44 @@
+# Job ponctuel : crée la base « keycloak » sur RDS (idempotent). RDS PostgreSQL 17 impose TLS (sslmode=require).
+# Prérequis : Secret keycloak-db (username, password, host, port) créé depuis Secrets Manager, voir README.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: keycloak-create-db
+  namespace: keycloak
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: psql
+          image: postgres:17-alpine
+          env:
+            - {name: PGSSLMODE, value: require}
+            - {name: PGDATABASE, value: postgres}
+            - {name: PGHOST, valueFrom: {secretKeyRef: {name: keycloak-db, key: host}}}
+            - {name: PGPORT, valueFrom: {secretKeyRef: {name: keycloak-db, key: port}}}
+            - {name: PGUSER, valueFrom: {secretKeyRef: {name: keycloak-db, key: username}}}
+            - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: keycloak-db, key: password}}}
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              if psql -tAc "SELECT 1 FROM pg_database WHERE datname='keycloak'" | grep -q 1; then
+                echo "base keycloak déjà présente"
+              else
+                psql -c "CREATE DATABASE keycloak"
+              fi
+              psql -tAc "SHOW ssl; SELECT version();" | head -3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}

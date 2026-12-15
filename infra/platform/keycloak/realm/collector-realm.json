@@ -1,0 +1,77 @@
+{
+  "realm": "collector",
+  "displayName": "Collector.shop",
+  "enabled": true,
+  "sslRequired": "all",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      { "name": "buyer", "description": "Acheteur" },
+      { "name": "seller", "description": "Vendeur (particulier, plusieurs boutiques possibles)" },
+      { "name": "admin", "description": "Administrateur (catégories, modération, suppressions)" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "web-app",
+      "name": "Front React (client public, PKCE S256 obligatoire)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["https://${ALB_DNS}/*"],
+      "webOrigins": ["https://${ALB_DNS}"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://${ALB_DNS}/*"
+      }
+    },
+    {
+      "clientId": "catalog-api",
+      "name": "catalog-service (client confidentiel, client credentials)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "demo-seller",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Vendeur",
+      "lastName": "Démo",
+      "email": "demo-seller@collector.test",
+      "realmRoles": ["seller"]
+    },
+    {
+      "username": "demo-buyer",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Acheteur",
+      "lastName": "Démo",
+      "email": "demo-buyer@collector.test",
+      "realmRoles": ["buyer"]
+    },
+    {
+      "username": "demo-admin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "Démo",
+      "email": "demo-admin@collector.test",
+      "realmRoles": ["admin"]
+    }
+  ]
+}
