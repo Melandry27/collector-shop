@@ -8,3 +8,4 @@
 | `backlog/` | User stories et critères d'acceptation du POC | C3 |
 | `experimentation/` | Protocole d'expérimentation en bac à sable | C1 |
 | `remediation/` | Analyse de sécurité et plan de remédiation | C8 |
+| `video/` | Dossier de production de la vidéo : avancement, storyboard, plans à filmer, guide de style, prompts Gemini, audio | C10 |
