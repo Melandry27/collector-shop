@@ -102,11 +102,25 @@ resource "aws_eks_node_group" "default" {
 # Versions non fixées : EKS installe la version par défaut pour la version du cluster.
 # Aucun rôle de compte de service (IRSA impossible) : les add-ons utilisent les droits du nœud.
 
+# vpc-cni est configuré avant la création du node group (depends_on de celui-ci) :
+#   - enableNetworkPolicy : sans cette option, les NetworkPolicy sont acceptées par
+#     l'API mais n'ont aucun effet (mesure compensatoire de l'ADR-0004) ;
+#   - ENABLE_PREFIX_DELEGATION : chaque interface réseau reçoit des préfixes /28 au
+#     lieu d'adresses isolées. Un t3.medium passe d'environ 17 à 110 pods ; EKS calcule
+#     le maxPods des nœuds managés en tenant compte de ce réglage.
 resource "aws_eks_addon" "vpc_cni" {
   cluster_name                = aws_eks_cluster.main.name
   addon_name                  = "vpc-cni"
   resolve_conflicts_on_create = "OVERWRITE"
   resolve_conflicts_on_update = "OVERWRITE"
+
+  configuration_values = jsonencode({
+    enableNetworkPolicy = "true"
+    env = {
+      ENABLE_PREFIX_DELEGATION = "true"
+      WARM_PREFIX_TARGET       = "1"
+    }
+  })
 }
 
 resource "aws_eks_addon" "kube_proxy" {
@@ -129,6 +143,18 @@ resource "aws_eks_addon" "coredns" {
 resource "aws_eks_addon" "ebs_csi" {
   cluster_name                = aws_eks_cluster.main.name
   addon_name                  = "aws-ebs-csi-driver"
+  resolve_conflicts_on_create = "OVERWRITE"
+  resolve_conflicts_on_update = "OVERWRITE"
+
+  depends_on = [aws_eks_node_group.default]
+}
+
+# metrics-server (add-on communautaire EKS) : métriques CPU et mémoire des pods,
+# nécessaires au HorizontalPodAutoscaler de la démonstration de montée en charge (C5)
+# et à « kubectl top ».
+resource "aws_eks_addon" "metrics_server" {
+  cluster_name                = aws_eks_cluster.main.name
+  addon_name                  = "metrics-server"
   resolve_conflicts_on_create = "OVERWRITE"
   resolve_conflicts_on_update = "OVERWRITE"
 

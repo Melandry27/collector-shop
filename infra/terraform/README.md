@@ -7,7 +7,7 @@ Contraintes du Learner Lab : voir [ADR-0004](../../docs/adr/0004-learner-lab.md)
 | Racine | Contenu | Cycle de vie | State |
 |---|---|---|---|
 | [`bootstrap/`](bootstrap/) | Bucket du state (versionné, chiffré), 3 dépôts ECR (scan à la poussée, étiquettes immuables, cycle de vie), bucket privé des photos ([ADR-0005](../../docs/adr/0005-stockage-photos-s3.md)) | Créée **une fois**, conservée entre les sessions | Local au premier `apply`, puis migré dans le bucket |
-| [`environments/dev/`](environments/dev/) | VPC sur 2 zones sans NAT Gateway, EKS + node group (2 × `t3.medium`, IMDSv2 avec hop limit 2), add-ons `vpc-cni`, `coredns`, `kube-proxy`, `aws-ebs-csi-driver`, RDS PostgreSQL `db.t3.micro`, secret Secrets Manager, certificat auto-signé importé dans ACM | Créée en **début** de session, **détruite** en fin de session | Bucket S3, clé `dev/terraform.tfstate`, verrouillage natif (`use_lockfile`) |
+| [`environments/dev/`](environments/dev/) | VPC sur 2 zones sans NAT Gateway, EKS + node group (2 × `t3.medium`, IMDSv2 avec hop limit 2), add-ons `vpc-cni` (NetworkPolicy activées, *prefix delegation* : 110 pods par nœud), `coredns`, `kube-proxy`, `aws-ebs-csi-driver`, `metrics-server`, RDS PostgreSQL `db.t3.micro`, secret Secrets Manager, certificat auto-signé importé dans ACM | Créée en **début** de session, **détruite** en fin de session | Bucket S3, clé `dev/terraform.tfstate`, verrouillage natif (`use_lockfile`) |
 
 ```mermaid
 flowchart LR

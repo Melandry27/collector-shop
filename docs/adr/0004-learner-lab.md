@@ -40,7 +40,7 @@ Les services AWS retenus restent ceux de l'ADR-0002 : EKS, ECR, RDS PostgreSQL, 
 
 ### Sécurité
 
-- **Pas de rôle IAM par service** : un pod compromis dispose des droits de LabRole. Mesures compensatoires à évaluer en bac à sable : NetworkPolicy de sortie vers les métadonnées d'instance, pas de jeton de compte de service monté quand il est inutile.
+- **Pas de rôle IAM par service** : un pod compromis dispose des droits de LabRole. Mesures compensatoires à évaluer en bac à sable : NetworkPolicy de sortie vers les métadonnées d'instance, pas de jeton de compte de service monté quand il est inutile. Les NetworkPolicy sont appliquées par l'agent de l'add-on `vpc-cni`, activé dans Terraform (`enableNetworkPolicy`, 14/12/2026).
 - **Pas d'OIDC GitHub → IAM** : la CI utilise des identifiants temporaires stockés dans les secrets GitHub. Atténuation : durée de vie courte, secrets d'*environment*, déploiement limité à `main`.
 - Nœuds en sous-réseaux publics, sans Multi-AZ pour la base, sans WAF.
 - Ces écarts ne sont pas des oublis : ils sont **traités dans le plan de remédiation** (critère C8) comme la trajectoire vers une cible conforme (OIDC GitHub → IAM, un rôle par service, moindre privilège, NAT Gateway, Multi-AZ). Détail dans [devsecops.md](../process/devsecops.md).
