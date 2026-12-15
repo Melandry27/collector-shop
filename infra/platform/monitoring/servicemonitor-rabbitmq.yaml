@@ -1,0 +1,13 @@
+# Métriques du plugin rabbitmq_prometheus (port 15692, activé par défaut par le RabbitMQ Cluster Operator).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: rabbitmq
+  namespace: rabbitmq
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: rabbitmq}
+  endpoints:
+    - port: prometheus
+      path: /metrics
+      interval: 30s

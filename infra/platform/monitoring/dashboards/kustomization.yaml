@@ -1,0 +1,11 @@
+# ConfigMap du dashboard, importé par le sidecar de Grafana (label grafana_dashboard=1).
+# Application : kubectl apply -k infra/platform/monitoring/dashboards
+namespace: monitoring
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: "1"
+configMapGenerator:
+  - name: dashboard-collector-overview
+    files:
+      - collector-overview.json
