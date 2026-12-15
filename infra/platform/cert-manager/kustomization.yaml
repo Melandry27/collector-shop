@@ -1,0 +1,4 @@
+# cert-manager v1.21.3 (manifeste officiel, version épinglée). Prérequis du RabbitMQ Cluster Operator v2.23.3
+# (certificat du webhook). Installation : kubectl apply -k infra/platform/cert-manager
+resources:
+  - https://github.com/cert-manager/cert-manager/releases/download/v1.21.3/cert-manager.yaml
