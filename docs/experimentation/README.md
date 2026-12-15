@@ -104,6 +104,7 @@ curl -skI https://<dns-alb>    # 200
 | Premier `apply` du socle en échec (403) | Une SCP du Learner Lab refuse `s3:GetBucketObjectLockConfiguration`, que le provider AWS appelle après la création d'un `aws_s3_bucket` | Les buckets sont créés par l'AWS CLI (`terraform_data`, idempotent : `head-bucket \|\| create-bucket`) ; leurs configurations restent des ressources `aws_s3_bucket_*`. Les buckets déjà créés ont été retirés du state (`terraform state rm`, rien supprimé dans AWS) puis repris sans recréation. Correctif dans la PR #44 |
 | `terraform output` impossible pendant la migration du state | `backend.tf` copié mais non initialisé : le nom du bucket sortait vide | Passer le nom du bucket en clair (`collector-tfstate-<compte>`) à `init -migrate-state` |
 | Scan ECR en « FAILED » sur 1 manifeste par image | buildx publie un index OCI avec un manifeste d'attestation (non exécutable), que le scan ne sait pas lire (`UnsupportedImageError`) | Comportement attendu ; le scan significatif est celui du manifeste de l'image. Le Trivy bloquant de la CI reste le contrôle de référence |
+| `/auth` (Keycloak, S2-03) servait la page du front | Dans un groupe d'ALB, la règle `/*` du front passait avant `/auth` (ordre alphabétique des Ingress) | Annotation `group.order` : Keycloak 10, front 100 |
 | ALB injoignable les 2 premières minutes | Provisionnement de l'ALB (état `provisioning`) | Attendre l'état actif avant de tester ; compter environ 2 minutes |
 
 ## 7. Limites identifiées
