@@ -47,4 +47,4 @@ CLIENT_SECRET=$(kubectl -n keycloak get secret catalog-api-client -o jsonpath='{
 node docs/experimentation/keycloak-token.mjs
 ```
 
-Écarts POC → cible : H2 : RDS partagé avec le catalogue (base séparée, même instance), 1 seule instance Keycloak, certificat auto-signé, compte administrateur initial temporaire. Cible : base dédiée, 2 instances ou plus, certificat de confiance, administrateur nominatif avec MFA.
+Écarts POC → cible : RDS partagé avec le catalogue (base séparée, même instance), 1 seule instance Keycloak, certificat auto-signé, compte administrateur initial temporaire. Cible : base dédiée, 2 instances ou plus, certificat de confiance, administrateur nominatif avec MFA.
