@@ -1,0 +1,96 @@
+# Pipeline CD (S2-08). Référence : docs/process/ci-cd.md, section 3.2.
+# Après une CI verte sur main : rebuild des images depuis le commit de main, rescan
+# Trivy, puis push dans ECR avec le SHA de main pour tag (étapes 11 à 13).
+# Le déploiement Helm, le smoke test et ZAP (étapes 14 à 16) viendront en S3-07.
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-main
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  # Commit de main validé par la CI (ou commit courant pour un lancement manuel).
+  COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  push-images:
+    # Seulement après une CI réussie sur un push dans main (pas sur une PR).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    # Secrets AWS du Learner Lab, réservés à la branche main (ci-cd.md, section 4).
+    environment: production
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [web-app, catalog-service, notification-service]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT_SHA }}
+
+      - name: Vérifier les identifiants AWS du Learner Lab
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+        run: |
+          if [ -z "${AWS_ACCESS_KEY_ID}" ] || [ -z "${AWS_SECRET_ACCESS_KEY}" ] || [ -z "${AWS_SESSION_TOKEN}" ]; then
+            echo "::error::Secrets AWS absents de l'environment production. Lancer ./scripts/session-start.sh --github-secrets pendant une session du Learner Lab."
+            exit 1
+          fi
+          if ! account_id="$(aws sts get-caller-identity --query Account --output text 2>/tmp/sts.err)"; then
+            cat /tmp/sts.err
+            echo "::error::Identifiants AWS du Learner Lab expirés ou invalides (sessions d'environ 4 h). Démarrer le lab, puis ./scripts/session-start.sh --github-secrets, puis relancer ce workflow."
+            exit 1
+          fi
+          echo "REGISTRY=${account_id}.dkr.ecr.${AWS_REGION}.amazonaws.com" >> "${GITHUB_ENV}"
+
+      - name: Build de l'image depuis le commit de main
+        run: |
+          docker build \
+            -f apps/${{ matrix.app }}/Dockerfile \
+            --build-arg APP_VERSION=${COMMIT_SHA} \
+            -t ${REGISTRY}/${{ matrix.app }}:${COMMIT_SHA} .
+
+      # Même scan qu'en PR (action épinglée par SHA, v0.36.0) : rien n'est poussé si
+      # une vulnérabilité CRITICAL ou HIGH corrigeable apparaît.
+      - name: Trivy bloquant avant le push
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ matrix.app }}:${{ env.COMMIT_SHA }}
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Push dans ECR (tag = SHA de main, étiquettes immuables)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+        run: |
+          aws ecr get-login-password --region "${AWS_REGION}" |
+            docker login --username AWS --password-stdin "${REGISTRY}"
+          # Les étiquettes ECR sont immuables : une relance sur le même commit ne repousse pas.
+          if aws ecr describe-images --region "${AWS_REGION}" --repository-name "${{ matrix.app }}" \
+               --image-ids imageTag="${COMMIT_SHA}" >/dev/null 2>&1; then
+            echo "Image ${{ matrix.app }}:${COMMIT_SHA} déjà présente dans ECR, rien à pousser."
+          else
+            docker push "${REGISTRY}/${{ matrix.app }}:${COMMIT_SHA}"
+          fi
+          docker logout "${REGISTRY}"
+          echo "### ${{ matrix.app }}" >> "${GITHUB_STEP_SUMMARY}"
+          echo "\`${REGISTRY}/${{ matrix.app }}:${COMMIT_SHA}\`" >> "${GITHUB_STEP_SUMMARY}"

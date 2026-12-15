@@ -1,0 +1,34 @@
+# Écarts acceptés par trivy config (CI, job trivy-config).
+# Chaque exception est imposée par le Learner Lab (ADR-0004) ou par le budget du POC,
+# et reprise dans le plan de remédiation (critère C8). Ne pas ajouter d'exception
+# sans justification ni renvoi vers la cible.
+misconfigurations:
+  - id: AWS-0132
+    statement: >-
+      Buckets S3 (state, photos) chiffrés en SSE-S3 (AES256) et non avec une clé KMS
+      gérée par le client. Cible : clé KMS dédiée par bucket avec politique de clé
+      restreinte (plan de remédiation).
+
+  - id: AWS-0039
+    statement: >-
+      Secrets Kubernetes sans chiffrement d'enveloppe KMS. Les secrets applicatifs
+      sont dans Secrets Manager (External Secrets). Cible : encryption_config avec
+      une clé KMS gérée par le client.
+
+  - id: AWS-0040
+    statement: >-
+      Point d'accès public de l'API EKS : la CI et le poste de développement n'ont pas
+      d'accès réseau privé au VPC du lab (ni VPN ni bastion). L'accès reste
+      authentifié par IAM. Cible : accès privé ou plages d'adresses autorisées.
+
+  - id: AWS-0041
+    statement: >-
+      Point d'accès public ouvert à 0.0.0.0/0 : les identifiants et l'adresse IP de la
+      CI GitHub changent à chaque exécution. Cible : public_access_cidrs restreint ou
+      accès privé uniquement.
+
+  - id: AWS-0164
+    statement: >-
+      Sous-réseaux publics avec IP publique automatique : sans NAT Gateway (budget du
+      lab), les nœuds EKS ont besoin d'une IP publique pour joindre ECR et les API AWS.
+      Cible : nœuds en sous-réseaux privés derrière une NAT Gateway par zone.

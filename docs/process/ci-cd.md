@@ -67,7 +67,7 @@ Deux chemins de décision coexistent :
 | Événement | Workflow | Contenu |
 |---|---|---|
 | `pull_request` | `ci.yml` | Étapes de la section 3.1 |
-| `push` sur `main` | `ci.yml` puis `cd.yml` (à créer) | Contrôles de la PR rejoués, puis étapes de la section 3.2 |
+| `push` sur `main` | `ci.yml`, puis `cd.yml` déclenché par la fin de la CI (`workflow_run`, seulement si elle est verte) | Contrôles de la PR rejoués, puis étapes de la section 3.2 |
 | PR, push sur `main`, hebdomadaire | CodeQL, **configuration par défaut de GitHub** (aucun fichier workflow dans le dépôt) | Analyse CodeQL des langages `actions` et `javascript-typescript`, plus une analyse planifiée chaque semaine |
 | `workflow_dispatch` | `cd.yml` | Déploiement manuel et test de charge k6 à la demande |
 | Dependabot | `dependabot.yml` | PR de mise à jour (npm, GitHub Actions, Docker, Terraform) passant par le même pipeline |
@@ -80,16 +80,16 @@ Les colonnes « Bloque » indiquent ce qui fait échouer l'étape et donc empêc
 
 | # | Étape | Déclencheur | Ce qui bloque | Indicateurs alimentés | État |
 |---|---|---|---|---|---|
-| 1 | **commitlint** (hook husky en local, job CI sur la plage de commits de la PR) | Commit, PR | Message hors Conventional Commits ou scope non autorisé | Hygiène de l'historique (IQ2, indirect) | **En place** (job `commitlint`). Il n'est pas dans les vérifications requises de `main` (voir 5) |
+| 1 | **commitlint** (hook husky en local, job CI sur la plage de commits de la PR) | Commit, PR | Message hors Conventional Commits ou scope non autorisé | Hygiène de l'historique (IQ2, indirect) | **En place** (job `commitlint`, vérification requise depuis S2-08) |
 | 2 | **gitleaks** | PR, push sur `main` | Tout secret détecté dans les commits | IQ3 | **En place** (job `secrets-scan`, vérification requise) |
-| 3 | **Lint** (`npm run lint`) | PR | Erreur de lint | IQ2 | **En place** pour le câblage ; les workspaces n'ont pas encore de script `lint`, l'étape ne vérifie donc rien avant S2-07 |
-| 4 | **Tests unitaires** avec couverture (`npm test`, Vitest `--coverage`) | PR | Un test échoue | IQ1 | **En place** : tests des squelettes depuis S2-07 ; publication de la couverture dans SonarCloud **à faire** (S2-08) |
-| 5 | **SonarCloud**, quality gate | PR | Couverture du nouveau code < 80 %, note de maintenabilité < A, duplication > 3 %, point sensible non revu | IQ1, IQ2, IQ3 (SAST) | **À faire** (S2-08) |
+| 3 | **Lint** (`npm run lint`) | PR | Erreur de lint | IQ2 | **En place** (job `lint-test-build`), sur tous les espaces de travail depuis S2-07 |
+| 4 | **Tests unitaires** avec couverture (`npm test`, Vitest `--coverage`) | PR | Un test échoue | IQ1 | **En place** : `npm run test:cov` produit un `coverage/lcov.info` par espace de travail, transmis au job `sonarcloud` (S2-08) |
+| 5 | **SonarCloud**, quality gate | PR | Couverture du nouveau code < 80 %, note de maintenabilité < A, duplication > 3 %, point sensible non revu | IQ1, IQ2, IQ3 (SAST) | **En place** (job `sonarcloud`, S2-08) : `sonar-project.properties`, `-Dsonar.qualitygate.wait=true` ; échoue avec un message explicite si `SONAR_TOKEN` manque |
 | 6 | **CodeQL** | PR, push sur `main`, hebdomadaire | Aucun blocage aujourd'hui : les alertes apparaissent dans l'onglet Security, mais CodeQL n'est pas une vérification requise de `main` (voir section 5) | IQ3 | **En place** (configuration par défaut de GitHub) |
 | 7 | **Tests d'intégration et d'acceptation** (`npm run test:integration`, Supertest + Testcontainers : PostgreSQL et RabbitMQ éphémères) | PR | Un test échoue | Preuve de non-régression (critère C7) | **À faire** : le script racine existe, aucun test avant S3 |
-| 8 | **Build des images** Docker (un `Dockerfile` par service, multi-étapes, utilisateur non root) | PR | Échec de build | IQ3 (surface de l'image) | **À faire** (S2-07 / S2-08) |
-| 9 | **Trivy** : images et dépendances (`--severity CRITICAL,HIGH --ignore-unfixed --exit-code 1`) ; configuration Terraform et Helm (`trivy config`) | PR | CRITICAL ou HIGH avec correctif disponible | IQ3 | **À faire** (S2-08) |
-| 10 | **Build du front et des services** (`npm run build`) | PR | Erreur de compilation TypeScript | IQ2 | **En place** pour le câblage, comme les étapes 3 et 4 |
+| 8 | **Build des images** Docker (un `Dockerfile` par service, multi-étapes, utilisateur non root) | PR | Échec de build | IQ3 (surface de l'image) | **En place** (job `images`, matrice des 3 applications, S2-08) : image construite, jamais poussée |
+| 9 | **Trivy** : images et dépendances (`--severity CRITICAL,HIGH --ignore-unfixed --exit-code 1`) ; configuration Terraform et Helm (`trivy config`) | PR | CRITICAL ou HIGH avec correctif disponible | IQ3 | **En place** (S2-08) : images (job `images`, rapport SARIF complet dans l'onglet Security + passe bloquante) ; `trivy config` sur `infra/` (job `trivy-config`), écarts du Learner Lab justifiés dans `.trivyignore.yaml` |
+| 10 | **Build du front et des services** (`npm run build`) | PR | Erreur de compilation TypeScript | IQ2 | **En place**, suivi de `npm run typecheck` (typage des tests, après le build des paquets partagés) |
 
 Les étapes 3 à 10 s'exécutent dans des jobs parallèles quand elles sont indépendantes, avec la mise en cache des dépendances npm. Quand le monorepo comptera plus de composants, des filtres de chemins limiteront les jobs aux composants modifiés ([ADR-0001](../adr/0001-monorepo.md)).
 
@@ -97,9 +97,9 @@ Les étapes 3 à 10 s'exécutent dans des jobs parallèles quand elles sont ind�
 
 | # | Étape | Déclencheur | Ce qui bloque | Indicateurs alimentés | État |
 |---|---|---|---|---|---|
-| 11 | **Rebuild des images** Docker depuis le commit de `main` (voir la remarque ci-dessous) | Fusion | Échec de build | IQ3 (surface de l'image) | **À faire** (S2-08) |
-| 12 | **Trivy** sur les images rebuildées (mêmes options qu'à l'étape 9) | Après l'étape 11 | CRITICAL ou HIGH avec correctif disponible : **rien n'est poussé dans ECR** | IQ3 | **À faire** (S2-08) |
-| 13 | **Push dans ECR**, tag = SHA du commit de `main` | Après l'étape 12 | Échec d'authentification AWS (identifiants du lab expirés), échec de poussée | | **À faire** (S2-08) |
+| 11 | **Rebuild des images** Docker depuis le commit de `main` (voir la remarque ci-dessous) | Fusion | Échec de build | IQ3 (surface de l'image) | **En place** (`cd.yml`, job `push-images`, S2-08) |
+| 12 | **Trivy** sur les images rebuildées (mêmes options qu'à l'étape 9) | Après l'étape 11 | CRITICAL ou HIGH avec correctif disponible : **rien n'est poussé dans ECR** | IQ3 | **En place** (S2-08) |
+| 13 | **Push dans ECR**, tag = SHA du commit de `main` | Après l'étape 12 | Échec d'authentification AWS (identifiants du lab expirés, message d'erreur explicite), échec de poussée | | **En place** (S2-08) : secrets de l'environment GitHub `production` (branche `main` seulement) ; étiquettes ECR immuables, une relance sur le même commit ne repousse pas |
 | 14 | **Déploiement Helm sur EKS** (`helm upgrade --install --atomic --wait`, valeurs par environnement) | Après l'étape 13 | Pods non prêts dans le délai (sondes), retour arrière automatique | IQ4 (disponibilité) | **À faire** (S3-07 pour les charts, S2-08 pour le job) |
 | 15 | **Smoke test** : requêtes HTTPS sur `/health` de chaque service et sur le catalogue public, vérification du certificat | Après l'étape 14 | Statut ≠ 200, certificat invalide | IQ4 | **À faire** (S2-08) |
 | 16 | **OWASP ZAP baseline** sur l'URL déployée | Après l'étape 15 | Alerte de niveau élevé non justifiée | IQ3 (DAST) | **À faire** (S2-08 / S3) |
@@ -109,7 +109,7 @@ Les étapes 3 à 10 s'exécutent dans des jobs parallèles quand elles sont ind�
 
 ### 3.3 Hors pipeline : l'infrastructure
 
-Terraform n'est pas lancé automatiquement. Le job `terraform` de la CI (depuis S2-01) vérifie seulement le code des deux racines, sans accès AWS : `terraform fmt -check`, `terraform validate` (init sans backend) et `tflint`. Il n'est pas encore dans les vérifications requises de `main` (S2-08).
+Terraform n'est pas lancé automatiquement. Le job `terraform` de la CI (depuis S2-01) vérifie seulement le code des deux racines, sans accès AWS : `terraform fmt -check`, `terraform validate` (init sans backend) et `tflint`. Il fait partie des vérifications requises de `main` depuis S2-08.
 
 Dans le Learner Lab, l'infrastructure est créée au début de chaque session et détruite à la fin ([ADR-0004](../adr/0004-learner-lab.md)). `terraform plan` peut s'exécuter en PR (lecture seule) ; **`apply` et `destroy` restent des actions manuelles** décidées par l'utilisateur. Le job de déploiement vérifie d'abord que le cluster existe (`aws eks describe-cluster`) et se termine proprement avec un message explicite sinon, pour qu'une session sans infrastructure ne fasse pas échouer la fusion.
 
@@ -126,25 +126,27 @@ Cet écart est traité dans le [plan de remédiation](../remediation/README.md).
 
 ## 5. État actuel et reste à faire
 
-**Déjà en place** (`.github/workflows/ci.yml`, `.github/dependabot.yml`, `scripts/setup-branch-protection.sh`) :
+**En place** (`.github/workflows/ci.yml`, `.github/workflows/cd.yml`, `.github/dependabot.yml`, `sonar-project.properties`, `.trivyignore.yaml`, `scripts/setup-branch-protection.sh`) :
 
-- jobs `commitlint`, `secrets-scan` (gitleaks) et `lint-test-build` ;
-- CodeQL en **configuration par défaut de GitHub** (langages `actions` et `javascript-typescript`, requêtes par défaut, analyse hebdomadaire), sans fichier workflow dans le dépôt ;
-- permissions limitées à `contents: read`, annulation des exécutions redondantes (`concurrency`) ;
-- protection de `main` : PR obligatoire, historique linéaire, vérifications requises `lint-test-build` et `secrets-scan` ;
-- Dependabot sur npm, GitHub Actions, Docker et Terraform.
+- CI : `commitlint`, `secrets-scan` (gitleaks), `lint-test-build` (`npm ci`, lint, tests avec couverture, build, typage), `sonarcloud` (quality gate bloquante), `images` (build + Trivy des 3 images), `trivy-config` (Terraform et manifestes), `terraform` (fmt, validate, tflint) ;
+- CD : rebuild, rescan Trivy et push ECR des 3 images après une CI verte sur `main` ;
+- CodeQL en **configuration par défaut de GitHub** (langages `actions` et `javascript-typescript`, analyse hebdomadaire), sans fichier workflow dans le dépôt ;
+- actions tierces de sécurité (Trivy, SonarQube) **épinglées par SHA de commit** : en mars 2026, la quasi-totalité des étiquettes de `aquasecurity/trivy-action` ont été réécrites vers un code malveillant (CVE-2026-33634). Les actions GitHub, AWS et HashiCorp restent référencées par version majeure, mises à jour par Dependabot ;
+- permissions limitées à `contents: read` (plus `security-events: write` pour publier les rapports Trivy), annulation des exécutions redondantes (`concurrency`) ;
+- Dependabot sur npm, GitHub Actions, Docker et Terraform ; versions majeures de TypeScript, ESLint, `@types/node` et de l'image Node ignorées jusqu'au rendu (décision du 14/12/2026).
 
-**À corriger ou à faire :**
+**Vérifications requises de `main`** (`scripts/setup-branch-protection.sh`, à relancer par l'utilisateur) : `commitlint`, `secrets-scan`, `lint-test-build`, `sonarcloud`, `images (web-app)`, `images (catalog-service)`, `images (notification-service)`, `trivy-config`, `terraform`, `CodeQL`.
+
+**Mise en place de SonarCloud (une fois, par l'utilisateur)** : se connecter à sonarcloud.io avec GitHub, importer le dépôt (organisation `melandry27`, projet `Melandry27_collector-shop`), **désactiver l'analyse automatique** (Administration → Analysis Method), générer un jeton et l'enregistrer comme secret `SONAR_TOKEN` dans les secrets **Actions** et **Dependabot** du dépôt (sinon les PR Dependabot échouent au job `sonarcloud`).
+
+**Reste à faire :**
 
 | Sujet | Détail | Carte |
 |---|---|---|
-| Le pipeline actuel ne vérifie encore rien d'applicatif | Les workspaces n'ont ni `lint`, ni `test`, ni `build` : les étapes passent « à vide » (`--if-present`) | S2-07 |
-| `commitlint` n'est pas une vérification requise | Le script de protection ne liste que `lint-test-build` et `secrets-scan` ; ajouter `commitlint` à `contexts` | S2-08 |
-| SonarCloud, Trivy | Jobs à ajouter, jeton `SONAR_TOKEN` dans les secrets GitHub | S2-08 |
-| CodeQL non bloquant | Rendre CodeQL bloquant : ajouter ses vérifications (`Analyze (actions)`, `Analyze (javascript-typescript)`) aux vérifications requises de `main`, ou une règle d'alertes de *code scanning* | S2-08 |
-| Tests d'intégration | Job Testcontainers (Docker est disponible sur `ubuntu-latest`) | S2-08, S3 |
-| Build des images, ECR, déploiement Helm, smoke test, ZAP | Nouveau workflow `cd.yml` | S2-08, S3-07 |
+| Tests d'intégration | Job Testcontainers (Docker est disponible sur `ubuntu-latest`), avec les premiers tests | S3-06 |
+| Déploiement Helm, smoke test, ZAP | Jobs à ajouter à `cd.yml` après `push-images` | S3-07 |
 | k6 | Scénario et job manuel | S4-01 |
+| Alerte Dependabot `minimatch` (faible, dépendance de développement) | `@nestjs/cli` fixe `minimatch@11.0.9` ; forcer la version corrigée casse `nest build`. En attente d'une version corrigée de `@nestjs/cli` | Suivi |
 | Mesure des indicateurs | Relevés de fin de sprint dans [indicateurs-qualite.md](indicateurs-qualite.md) | Chaque sprint |
 
 ## 6. Pourquoi ce découpage
