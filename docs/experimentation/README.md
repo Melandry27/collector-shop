@@ -94,6 +94,7 @@ curl -skI https://<dns-alb>    # 200
 | Création de l'ALB | adresse DNS obtenue 13 s après l'application de l'Ingress ; état `provisioning` puis réponse 301 après **127 s** |
 | `curl -sI http://<dns>` | `301`, `Location: https://<dns>:443/` |
 | `curl -skI https://<dns>` | `HTTP/2 200` ; `/healthz` = 200 ; 2 cibles `healthy` |
+| Contexte sécurisé (vérifié dans Chrome, certificat auto-signé accepté) | `window.isSecureContext = true` ; `crypto.subtle.digest` SHA-256 fonctionne : **PKCE utilisable sans nom de domaine** |
 | Certificat servi | auto-signé `O=Collector.shop (POC)`, `CN=*.us-east-1.elb.amazonaws.com`, valable jusqu'au 14/01/2027 (H4) |
 
 ## 6. Difficultés rencontrées
@@ -119,4 +120,4 @@ curl -skI https://<dns-alb>    # 200
 - **Terraform** (`aws_eks_cluster`, `aws_eks_node_group` avec LabRole) : **adopté**. L'infrastructure complète se recrée en environ 15 minutes à chaque session.
 - **AWS Load Balancer Controller + ACM** : **adopté** pour l'entrée HTTPS du POC ; il fonctionne avec les droits du nœud et un certificat auto-signé. Ingress NGINX reste écarté (fin de vie).
 - **CD vers ECR (tag = SHA, Trivy bloquant)** : **adopté**.
-- Reste à valider : parcours PKCE complet en navigateur sur le contexte HTTPS auto-signé.
+- Contexte sécurisé validé sur l'ALB (`isSecureContext` et SHA-256 WebCrypto) : PKCE est utilisable sans domaine. Reste à valider le parcours de connexion complet (S2-03).
