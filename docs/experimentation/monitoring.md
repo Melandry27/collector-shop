@@ -56,6 +56,7 @@ Voir `infra/platform/monitoring/README.md` : Secret `grafana-admin` généré, c
 | Grafana en `CrashLoopBackOff` (1/3) | Les deux sidecars (dashboards, datasources) étaient tués par OOM à 96 Mi | Limite à 192 Mi (requests 64 Mi) |
 | `catalog-service` en `CreateContainerConfigError` | L'image déclare `USER node` (non numérique) : `runAsNonRoot` ne peut pas le vérifier | `runAsUser: 1000` (utilisateur `node` de l'image) |
 | Aucune variable obligatoire à fournir | Toutes les variables de `catalog-service` ont une valeur par défaut | `APP_VERSION` ajoutée pour exposer le SHA déployé |
+| Conteneur `grafana` tué par OOM (1 restart, coupure du `port-forward`) | Limite à 256 Mi pour 218 Mi utilisés au repos | Limite à 512 Mi (requests inchangées à 128 Mi) |
 | Datasource « Alertmanager » visible dans Grafana | Fournie par le chart alors qu'Alertmanager est désactivé | Sans effet, ignoré |
 | Métriques Keycloak non collectées | Port de gestion 9000, `metrics-enabled` à activer et NetworkPolicy de l'opérateur à ouvrir ; redémarrage de Keycloak | Reporté, hors du périmètre « si simple » |
 
