@@ -53,7 +53,7 @@ terraform init -migrate-state -backend-config="bucket=$(terraform output -raw st
 
 `backend.tf` n'est pas versionné (le premier `apply` doit pouvoir se faire sans bucket). Sur un autre PC : refaire la copie, puis `terraform init -backend-config="bucket=collector-tfstate-<compte>"`.
 
-Le bucket du state est protégé (`prevent_destroy`). Les dépôts ECR sont supprimables même s'ils contiennent des images (`force_delete`, POC uniquement).
+Les deux buckets sont créés par l'AWS CLI (ressource `terraform_data`) et non par `aws_s3_bucket` : le provider lit la configuration Object Lock de chaque bucket, ce que la SCP du Learner Lab refuse (`s3:GetBucketObjectLockConfiguration`, erreur constatée le 15/12/2026). Leurs configurations (versioning, chiffrement, blocage public, politique, CORS, cycle de vie) restent gérées par Terraform. Les buckets sont protégés (`prevent_destroy`). Les dépôts ECR sont supprimables même s'ils contiennent des images (`force_delete`, POC uniquement).
 
 ## À chaque session
 
