@@ -1,1 +1,32 @@
-# Valeurs Helm de aws-load-balancer-controller (à compléter pendant le bac à sable). Aucun secret ici.
+# Valeurs Helm de aws-load-balancer-controller (chart eks/aws-load-balancer-controller 3.8.0, contrôleur v3.8.0).
+# Aucun secret ici. clusterName, region et vpcId sont passés par --set : le VPC change à chaque session.
+#
+# Installation (POC Learner Lab) :
+#   helm repo add eks https://aws.github.io/eks-charts && helm repo update
+#   helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller \
+#     --version 3.8.0 -n kube-system \
+#     -f infra/platform/aws-load-balancer-controller/values.yaml \
+#     --set clusterName=collector-dev \
+#     --set region=us-east-1 \
+#     --set vpcId="$(terraform -chdir=infra/terraform/environments/dev output -raw vpc_id)" \
+#     --wait
+#
+# POC : pas d'IRSA ni de Pod Identity (création de rôle IAM interdite dans le Learner Lab).
+# Le compte de service est donc créé SANS annotation de rôle : le contrôleur utilise les droits
+# du nœud (LabRole), via le service de métadonnées de l'instance.
+# Cible (compte AWS complet) : un rôle IAM dédié au contrôleur avec la politique officielle
+# (moindre privilège), associé par Pod Identity ou IRSA.
+
+replicaCount: 2
+
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller
+  annotations: {}
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
