@@ -1,0 +1,31 @@
+# CR Keycloak (opérateur 26.8.2). Variables substituées à l'application (envsubst) :
+#   ${ALB_DNS}  DNS de l'ALB (change à chaque session)   ${RDS_HOST}  hôte RDS (output Terraform rds_endpoint, sans le port)
+# TLS terminé par l'ALB : Keycloak parle HTTP en interne, derrière X-Forwarded-*.
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: keycloak
+  namespace: keycloak
+spec:
+  instances: 1
+  db:
+    vendor: postgres
+    host: ${RDS_HOST}
+    port: 5432
+    database: keycloak
+    usernameSecret: {name: keycloak-db, key: username}
+    passwordSecret: {name: keycloak-db, key: password}
+  http:
+    httpEnabled: true
+  hostname:
+    hostname: https://${ALB_DNS}/auth
+  proxy:
+    headers: xforwarded
+  ingress:
+    enabled: false          # l'Ingress ALB est géré dans ingress.yaml (groupe « collector »)
+  additionalOptions:
+    - {name: http-relative-path, value: /auth}
+    - {name: db-url-properties, value: "?sslmode=require"}   # RDS PostgreSQL 17 impose TLS
+  resources:
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {memory: 1536Mi}
