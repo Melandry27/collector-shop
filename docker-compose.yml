@@ -13,6 +13,8 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Bases catalog et notification (une par service).
+      - ./infra/local/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
       interval: 5s
@@ -95,7 +97,7 @@ services:
       DB_HOST: postgres
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
-      DB_NAME: ${POSTGRES_DB}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672
       # Émetteur tel que le voit le navigateur ; clés publiques lues par le réseau interne de compose.
       OIDC_ISSUER: http://localhost:8080/realms/collector
       OIDC_JWKS_URI: http://keycloak:8080/realms/collector/protocol/openid-connect/certs
@@ -114,6 +116,18 @@ services:
     build:
       context: .
       dockerfile: apps/notification-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672
+      OIDC_ISSUER: http://localhost:8080/realms/collector
+      OIDC_JWKS_URI: http://keycloak:8080/realms/collector/protocol/openid-connect/certs
     ports:
       - "3001:3001"
 

@@ -1,5 +1,5 @@
 # Pipeline CI (S1-02, complété en S2-08). Référence : docs/process/ci-cd.md, section 3.1.
-# Les tests d'intégration (Testcontainers) seront ajoutés avec les premiers tests en S3-06.
+# Les tests d'intégration (PostgreSQL 17 et RabbitMQ 4 via Testcontainers) tournent dans npm run test:cov.
 name: CI
 
 on:

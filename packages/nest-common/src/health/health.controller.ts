@@ -1,4 +1,4 @@
-import { Public } from '@collector/nest-common';
+import { Public } from '../auth/auth.decorators.js';
 import { Controller, Get } from '@nestjs/common';
 import { HealthCheck, HealthCheckResult, HealthCheckService, TypeOrmHealthIndicator } from '@nestjs/terminus';
 
@@ -7,6 +7,8 @@ import { HealthCheck, HealthCheckResult, HealthCheckService, TypeOrmHealthIndica
  * - `/health/live` (liveness) : le processus répond ; aucune dépendance vérifiée.
  * - `/health` (readiness) : le service est prêt à recevoir du trafic ; PostgreSQL répond
  *   (503 sinon, et le pod est retiré du Service sans être redémarré).
+ * RabbitMQ n'en fait pas partie : sa panne ne doit pas couper l'API (l'outbox et la file durable
+ * absorbent l'indisponibilité) ; elle est suivie par la métrique `rabbitmq_connected`.
  */
 @Public()
 @Controller('health')

@@ -1,27 +1,36 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { configureApp } from '@collector/nest-common';
-import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { AppModule } from './app.module.js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestApp, type TestApp } from './testing/test-app.js';
 
 describe('notification-service (application)', () => {
+  let testApp: TestApp;
   let app: INestApplication;
 
-  beforeEach(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleRef.createNestApplication();
-    configureApp(app, { apiPrefix: 'api/notifications' });
-    await app.init();
+  beforeAll(async () => {
+    testApp = await createTestApp();
+    app = testApp.app;
   });
 
-  afterEach(async () => {
-    await app.close();
+  afterAll(async () => {
+    await testApp.close();
   });
 
-  it('répond prêt sur la sonde de readiness, hors préfixe', async () => {
+  it('répond prêt sur la sonde de readiness, hors préfixe, base de données comprise', async () => {
     const res = await request(app.getHttpServer()).get('/health').expect(200);
     expect(res.body.status).toBe('ok');
+    expect(res.body.info.database.status).toBe('up');
+  });
+
+  it('répond 503 sur la readiness quand PostgreSQL ne répond plus', async () => {
+    const query = testApp.dataSource.query.bind(testApp.dataSource);
+    testApp.dataSource.query = () => Promise.reject(new Error('connexion perdue'));
+    try {
+      const res = await request(app.getHttpServer()).get('/health').expect(503);
+      expect(res.body.error.database.status).toBe('down');
+    } finally {
+      testApp.dataSource.query = query;
+    }
   });
 
   it('répond sur la sonde de liveness', async () => {

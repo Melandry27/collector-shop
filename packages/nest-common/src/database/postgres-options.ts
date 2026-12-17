@@ -1,17 +1,6 @@
 import { readFileSync } from 'node:fs';
-import type { DataSourceOptions } from 'typeorm';
-import { ArticlePhoto } from '../articles/article-photo.entity.js';
-import { Article } from '../articles/article.entity.js';
-import { PriceHistory } from '../articles/price-history.entity.js';
-import { Category } from '../categories/category.entity.js';
-import type { EnvironmentVariables } from '../config/environment.js';
-import { OutboxEvent } from '../outbox/outbox-event.entity.js';
-import { Shop } from '../shops/shop.entity.js';
-import { InitialSchema1766000000000 } from './migrations/1766000000000-initial-schema.js';
-import { Outbox1766100000000 } from './migrations/1766100000000-outbox.js';
-
-export const ENTITIES = [Category, Shop, Article, ArticlePhoto, PriceHistory, OutboxEvent];
-export const MIGRATIONS = [InitialSchema1766000000000, Outbox1766100000000];
+import type { DataSourceOptions, MixedList } from 'typeorm';
+import type { BaseEnvironment } from '../environment.js';
 
 export const DATABASE_SETTING_KEYS = [
   'DB_HOST',
@@ -24,7 +13,14 @@ export const DATABASE_SETTING_KEYS = [
   'DB_MIGRATIONS',
 ] as const;
 
-export type DatabaseSettings = Pick<EnvironmentVariables, (typeof DATABASE_SETTING_KEYS)[number]>;
+export type DatabaseSettings = Pick<BaseEnvironment, (typeof DATABASE_SETTING_KEYS)[number]>;
+
+export interface DatabaseSchema {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- type attendu par TypeORM
+  entities: MixedList<Function>;
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- type attendu par TypeORM
+  migrations: MixedList<Function>;
+}
 
 /** Options TLS de la connexion, selon DB_SSL_MODE. */
 export function buildSslOptions(settings: Pick<DatabaseSettings, 'DB_SSL_MODE' | 'DB_SSL_CA_FILE'>) {
@@ -43,10 +39,10 @@ export function buildSslOptions(settings: Pick<DatabaseSettings, 'DB_SSL_MODE' |
 }
 
 /**
- * Options TypeORM du catalogue. Le schéma est géré uniquement par les migrations
+ * Options TypeORM communes aux services. Le schéma est géré uniquement par les migrations
  * (`synchronize: false`) : aucune modification implicite de la base en production.
  */
-export function createDataSourceOptions(settings: DatabaseSettings): DataSourceOptions {
+export function createPostgresOptions(settings: DatabaseSettings, schema: DatabaseSchema): DataSourceOptions {
   return {
     type: 'postgres',
     host: settings.DB_HOST,
@@ -57,14 +53,14 @@ export function createDataSourceOptions(settings: DatabaseSettings): DataSourceO
     ssl: buildSslOptions(settings),
     // gen_random_uuid() est natif depuis PostgreSQL 13 : aucune extension à installer sur RDS.
     uuidExtension: 'pgcrypto',
-    entities: ENTITIES,
-    migrations: MIGRATIONS,
+    entities: schema.entities,
+    migrations: schema.migrations,
     migrationsRun: settings.DB_MIGRATIONS === 'run',
     // Une transaction par migration : un échec n'applique pas la migration à moitié.
     migrationsTransactionMode: 'each',
     synchronize: false,
     logging: ['error', 'migration'],
-    // Taille du pool par réplica : RDS db.t3.micro accepte environ 80 connexions.
+    // Taille du pool par réplica : RDS db.t3.micro accepte environ 80 connexions pour tous les services.
     extra: { max: 10 },
   };
 }

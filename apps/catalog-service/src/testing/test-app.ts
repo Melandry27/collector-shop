@@ -20,6 +20,8 @@ export interface TestUser {
 export interface TestApp {
   app: INestApplication;
   dataSource: DataSource;
+  /** Exchange RabbitMQ propre à ce fichier de test. */
+  exchange: string;
   /** Bucket S3 simulé : photos « envoyées », lues par le contrôle automatique (HeadObject). */
   photos: Map<string, StoredPhoto>;
   /** Jeton d'accès signé par la clé de test, au format Keycloak. */
@@ -34,7 +36,7 @@ export const newUser = (roles: string[], username = 'test-user'): TestUser => ({
  * Seuls les appels externes sont simulés : clés publiques de Keycloak (JWKS) et lecture des photos dans S3.
  * La signature des URL pré-signées reste celle du SDK AWS (calcul local, sans réseau).
  */
-export async function createTestApp(): Promise<TestApp> {
+export async function createTestApp(env: Record<string, string> = {}): Promise<TestApp> {
   const server = inject('testDatabaseServer');
   const database = `catalog_test_${randomBytes(6).toString('hex')}`;
   const admin = new pg.Client({ ...server, database: 'postgres' });
@@ -54,6 +56,12 @@ export async function createTestApp(): Promise<TestApp> {
     S3_ENDPOINT: 'http://localhost:9000',
     S3_ACCESS_KEY: 'test',
     S3_SECRET_KEY: 'test-secret',
+    RABBITMQ_URL: inject('testRabbitMqUrl'),
+    // Un exchange par fichier de test : les fichiers s'exécutent en parallèle sur le même broker.
+    RABBITMQ_EXCHANGE: `collector.events.${database}`,
+    // Relève de l'outbox déclenchée par les tests (OutboxRelay.relayOnce), pas par le minuteur.
+    OUTBOX_POLL_INTERVAL_MS: '60000',
+    ...env,
   });
   const { AppModule } = await import('../app.module.js');
 
@@ -83,6 +91,7 @@ export async function createTestApp(): Promise<TestApp> {
     app,
     dataSource: app.get<DataSource>(getDataSourceToken()),
     photos,
+    exchange: process.env.RABBITMQ_EXCHANGE!,
     tokenFor: (user) => sign(user, privateKey),
     close: async () => {
       await app.close();
