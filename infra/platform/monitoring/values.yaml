@@ -1,1 +1,68 @@
-# Valeurs Helm de monitoring (à compléter pendant le bac à sable). Aucun secret ici.
+# kube-prometheus-stack (chart prometheus-community 96.2.2, Prometheus Operator v0.95.2). Aucun secret ici.
+# Installation (voir README.md) :
+#   helm upgrade --install monitoring prometheus-community/kube-prometheus-stack --version 96.2.2 \
+#     -n monitoring -f infra/platform/monitoring/values.yaml --wait
+# POC : ressources serrées (2 × t3.medium déjà chargés), rétention 24 h, sans volume (emptyDir : les métriques
+# disparaissent avec le pod). Cible : volume gp3, rétention de plusieurs jours, Alertmanager et routage des alertes.
+
+fullnameOverride: monitoring
+alertmanager:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    retention: 24h
+    retentionSize: 1GB
+    # Prend tous les ServiceMonitor du cluster, sans exiger le label du chart.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {memory: 512Mi}
+
+grafana:
+  admin:
+    existingSecret: grafana-admin       # clés admin-user et admin-password, générées hors dépôt
+    userKey: admin-user
+    passwordKey: admin-password
+  defaultDashboardsEnabled: false        # on versionne les nôtres ; moins de ConfigMaps et de mémoire
+  persistence:
+    enabled: false
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}   # 256 Mi : OOMKilled (218 Mi utilisés au repos, plugins et dashboards)
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: monitoring
+    resources:
+      requests: {cpu: 10m, memory: 64Mi}
+      limits: {memory: 192Mi}   # 96 Mi : OOMKilled (client Python des sidecars)
+
+prometheusOperator:
+  resources:
+    requests: {cpu: 20m, memory: 48Mi}
+    limits: {memory: 128Mi}
+  admissionWebhooks:
+    patch:
+      resources:
+        limits: {memory: 64Mi}
+
+kube-state-metrics:
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 96Mi}
+
+prometheus-node-exporter:
+  resources:
+    requests: {cpu: 10m, memory: 16Mi}
+    limits: {memory: 48Mi}
+
+# Plan de contrôle géré par EKS : ces composants ne sont pas joignables.
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeEtcd: {enabled: false}
+kubeProxy: {enabled: false}
