@@ -1,5 +1,5 @@
 import type { AuthenticatedUser } from '@collector/nest-common';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In, type EntityManager } from 'typeorm';
 import { Category } from '../categories/category.entity.js';
@@ -7,7 +7,7 @@ import { evaluateArticle } from '../control/control-rules.js';
 import { ControlMetrics } from '../control/control-metrics.js';
 import { articlePublieEvent, articleRefuseEvent, enqueueEvent } from '../outbox/outbox-events.js';
 import { isPhotoKeyOwnedBy } from '../photos/photo-rules.js';
-import { PhotoStorageService } from '../photos/photo-storage.service.js';
+import { PhotoStorageService, type StoredPhoto } from '../photos/photo-storage.service.js';
 import { ShopsService } from '../shops/shops.service.js';
 import { ArticlePhoto } from './article-photo.entity.js';
 import { ArticleStatus } from './article-status.js';
@@ -18,6 +18,7 @@ import type {
   PublicArticlePage,
   PublicArticleSummary,
   SellerArticle,
+  SellerArticleDetail,
   SubmitArticleResponse,
 } from './dto/article.responses.js';
 import type { ListArticlesQuery } from './dto/list-articles.query.js';
@@ -37,60 +38,135 @@ export class ArticlesService {
    * de l'article avec la décision et de l'événement à publier, dans une seule transaction.
    */
   async submit(seller: AuthenticatedUser, dto: CreateArticleDto): Promise<SubmitArticleResponse> {
-    const foreignKeys = dto.photoKeys.filter((key) => !isPhotoKeyOwnedBy(key, seller.id));
-    if (foreignKeys.length > 0) {
+    const photos = await this.readSubmittedPhotos(seller, dto);
+    const result = await this.dataSource.transaction(async (manager) => {
+      const shop = await this.shops.getOrCreateDefaultShop(manager, seller);
+      const article = manager.create(Article, { shopId: shop.id, sellerId: seller.id, currency: 'EUR' });
+      return this.applySubmission(manager, article, dto, photos);
+    });
+    await this.afterCommit(result, dto.photoKeys, []);
+    return result;
+  }
+
+  /**
+   * Nouvelle soumission d'un article refusé, corrigé par son vendeur (« correction et nouvelle soumission »
+   * du cycle de vie, docs/backlog/user-stories.md, section 2). Le contrôle automatique est rejoué.
+   * 404 si l'article n'est pas celui du vendeur ; 409 s'il n'est pas refusé.
+   */
+  async resubmit(seller: AuthenticatedUser, id: string, dto: CreateArticleDto): Promise<SubmitArticleResponse> {
+    const photos = await this.readSubmittedPhotos(seller, dto);
+    const result = await this.dataSource.transaction(async (manager) => {
+      // Verrou de la ligne : deux corrections simultanées ne peuvent pas se croiser.
+      const article = await manager.findOne(Article, {
+        where: { id, sellerId: seller.id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!article) {
+        throw new NotFoundException('Article introuvable');
+      }
+      if (article.status !== ArticleStatus.Refused) {
+        throw new ConflictException('Seul un article refusé peut être corrigé et soumis de nouveau');
+      }
+      const previous = await manager.findBy(ArticlePhoto, { articleId: article.id });
+      await manager.delete(ArticlePhoto, { articleId: article.id });
+      const response = await this.applySubmission(manager, article, dto, photos);
+      return { response, previousKeys: previous.map((photo) => photo.objectKey) };
+    });
+    const detached = result.previousKeys.filter((key) => !dto.photoKeys.includes(key));
+    await this.afterCommit(result.response, dto.photoKeys, detached);
+    return result.response;
+  }
+
+  /** Après validation de la transaction : étiquettes des photos dans S3 et métriques du contrôle. */
+  private async afterCommit(result: SubmitArticleResponse, attached: string[], detached: string[]): Promise<void> {
+    await this.storage.updateAttachment(attached, detached);
+    this.metrics.record(result.status, result.reasons);
+  }
+
+  /** Détail d'un article pour son vendeur, tous statuts confondus (formulaire de correction). */
+  async getForSeller(seller: AuthenticatedUser, id: string): Promise<SellerArticleDetail> {
+    const article = await this.dataSource.getRepository(Article).findOne({
+      where: { id, sellerId: seller.id },
+      relations: { photos: true },
+    });
+    if (!article) {
+      throw new NotFoundException('Article introuvable');
+    }
+    return {
+      id: article.id,
+      title: article.title,
+      description: article.description,
+      categoryId: article.categoryId,
+      priceCents: article.priceCents,
+      shippingCents: article.shippingCents,
+      photoKeys: [...(article.photos ?? [])].sort((a, b) => a.position - b.position).map((photo) => photo.objectKey),
+      status: article.status,
+      reasons: article.reasons,
+      updatedAt: article.updatedAt.toISOString(),
+    };
+  }
+
+  /** Vérifie que les photos ont été délivrées au vendeur, puis les lit dans S3 (hors transaction). */
+  private async readSubmittedPhotos(seller: AuthenticatedUser, dto: CreateArticleDto): Promise<(StoredPhoto | null)[]> {
+    if (dto.photoKeys.some((key) => !isPhotoKeyOwnedBy(key, seller.id))) {
       throw new BadRequestException(['photoKeys : photo non délivrée à ce vendeur']);
     }
-    // Lecture des photos dans S3 avant la transaction : pas d'appel réseau pendant qu'elle est ouverte.
-    const photos = await Promise.all(dto.photoKeys.map((key) => this.storage.findPhoto(key)));
+    // Pas d'appel réseau pendant que la transaction est ouverte.
+    return Promise.all(dto.photoKeys.map((key) => this.storage.findPhoto(key)));
+  }
 
-    const result = await this.dataSource.transaction(async (manager) => {
-      if (!(await manager.existsBy(Category, { id: dto.categoryId }))) {
-        throw new BadRequestException(['categoryId : catégorie inconnue']);
-      }
-      if (dto.photoKeys.length > 0 && (await manager.existsBy(ArticlePhoto, { objectKey: In(dto.photoKeys) }))) {
-        throw new BadRequestException(['photoKeys : photo déjà rattachée à un article']);
-      }
+  /**
+   * Contrôle automatique et enregistrement d'une soumission, dans la transaction de l'appelant :
+   * article avec sa décision, photos, historique de prix (si le prix change) et événement de l'outbox.
+   */
+  private async applySubmission(
+    manager: EntityManager,
+    article: Article,
+    dto: CreateArticleDto,
+    photos: (StoredPhoto | null)[],
+  ): Promise<SubmitArticleResponse> {
+    if (!(await manager.existsBy(Category, { id: dto.categoryId }))) {
+      throw new BadRequestException(['categoryId : catégorie inconnue']);
+    }
+    if (dto.photoKeys.length > 0 && (await manager.existsBy(ArticlePhoto, { objectKey: In(dto.photoKeys) }))) {
+      throw new BadRequestException(['photoKeys : photo déjà rattachée à un article']);
+    }
 
-      const decision = evaluateArticle({
-        priceCents: dto.priceCents,
-        description: dto.description,
-        photos,
-        category: await this.publishedStats(manager, dto.categoryId),
-      });
-      const now = new Date();
-
-      const shop = await this.shops.getOrCreateDefaultShop(manager, seller);
-      const article = await manager.save(
-        manager.create(Article, {
-          shopId: shop.id,
-          sellerId: seller.id,
-          categoryId: dto.categoryId,
-          title: dto.title,
-          description: dto.description,
-          priceCents: dto.priceCents,
-          shippingCents: dto.shippingCents,
-          currency: 'EUR',
-          status: decision.status,
-          reasons: decision.reasons,
-          publishedAt: decision.status === ArticleStatus.Published ? now : null,
-          photos: dto.photoKeys.map((objectKey, position) => manager.create(ArticlePhoto, { objectKey, position })),
-        }),
-      );
-      await manager.insert(PriceHistory, { articleId: article.id, priceCents: article.priceCents });
-
-      // Revue manuelle : aucun événement (règle du backlog).
-      if (decision.status === ArticleStatus.Published) {
-        await enqueueEvent(manager, articlePublieEvent(article, now));
-      } else if (decision.status === ArticleStatus.Refused) {
-        await enqueueEvent(manager, articleRefuseEvent(article, now));
-      }
-
-      return { id: article.id, status: article.status, reasons: article.reasons };
+    const decision = evaluateArticle({
+      priceCents: dto.priceCents,
+      description: dto.description,
+      photos,
+      category: await this.publishedStats(manager, dto.categoryId),
     });
+    const now = new Date();
+    const previousPriceCents = article.id ? article.priceCents : undefined;
 
-    this.metrics.record(result.status, result.reasons);
-    return result;
+    Object.assign(article, {
+      categoryId: dto.categoryId,
+      title: dto.title,
+      description: dto.description,
+      priceCents: dto.priceCents,
+      shippingCents: dto.shippingCents,
+      status: decision.status,
+      reasons: decision.reasons,
+      publishedAt: decision.status === ArticleStatus.Published ? now : null,
+    });
+    const saved = await manager.save(article);
+    await manager.insert(
+      ArticlePhoto,
+      dto.photoKeys.map((objectKey, position) => ({ articleId: saved.id, objectKey, position })),
+    );
+    if (previousPriceCents !== saved.priceCents) {
+      await manager.insert(PriceHistory, { articleId: saved.id, priceCents: saved.priceCents });
+    }
+
+    // Revue manuelle : aucun événement (règle du backlog).
+    if (decision.status === ArticleStatus.Published) {
+      await enqueueEvent(manager, articlePublieEvent(saved, now));
+    } else if (decision.status === ArticleStatus.Refused) {
+      await enqueueEvent(manager, articleRefuseEvent(saved, now));
+    }
+    return { id: saved.id, status: saved.status, reasons: saved.reasons };
   }
 
   /** Nombre et prix médian des articles publiés de la catégorie (règle de revue manuelle). */

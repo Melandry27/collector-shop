@@ -51,6 +51,8 @@ describe('PhotoStorageService', () => {
     expect(url.searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;content-type;host');
     expect(url.searchParams.get('X-Amz-Expires')).toBe('120');
     expect(url.searchParams.has('x-amz-checksum-crc32')).toBe(false);
+    // Étiquette signée dans l'URL : le navigateur n'a aucun en-tête de plus à envoyer.
+    expect(url.searchParams.get('x-amz-tagging')).toBe('status=pending');
     expect(Date.parse(upload.expiresAt) - Date.now()).toBeGreaterThan(110_000);
   });
 
@@ -86,5 +88,21 @@ describe('PhotoStorageService', () => {
     });
     vi.spyOn(S3Client.prototype, 'send').mockRejectedValue(denied as never);
     await expect(createService().findPhoto('photos/x/y.png')).rejects.toBe(denied);
+  });
+
+  it('retire l’étiquette des photos rattachées et la remet sur les photos détachées', async () => {
+    const send = vi.spyOn(S3Client.prototype, 'send').mockResolvedValue({} as never);
+    await createService().updateAttachment(['photos/x/a.jpg'], ['photos/x/b.jpg']);
+    const commands = send.mock.calls.map(([command]) => command as { constructor: { name: string }; input: unknown });
+    expect(commands.map((command) => command.constructor.name)).toEqual([
+      'DeleteObjectTaggingCommand',
+      'PutObjectTaggingCommand',
+    ]);
+    expect(commands[1].input).toMatchObject({ Key: 'photos/x/b.jpg', Tagging: { TagSet: [{ Key: 'status', Value: 'pending' }] } });
+  });
+
+  it('n’échoue pas si S3 refuse la mise à jour des étiquettes (au mieux)', async () => {
+    vi.spyOn(S3Client.prototype, 'send').mockRejectedValue(new Error('AccessDenied') as never);
+    await expect(createService().updateAttachment(['photos/x/a.jpg'], [])).resolves.toBeUndefined();
   });
 });

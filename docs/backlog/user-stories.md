@@ -256,8 +256,14 @@ Scénario: Aucune notification pour un article refusé
 
 Scénario: Resoumission après correction
   Étant donné un article refusé pour "MISSING_PHOTO"
-  Quand le vendeur ajoute une photo et soumet à nouveau l'article
+  Quand le vendeur ajoute une photo et soumet à nouveau l'article (PUT /api/catalog/me/articles/{id})
   Alors l'article repasse par le contrôle automatique
+  Et son historique de prix est complété si le prix a changé
+
+Scénario: Seul un article refusé peut être resoumis
+  Étant donné un article publié
+  Quand son vendeur tente de le soumettre de nouveau
+  Alors l'API répond 409
 ```
 
 ### US-04b : un prix inhabituel pour la catégorie déclenche une revue manuelle
@@ -395,31 +401,31 @@ Plan du Scénario: Matrice d'accès par rôle
   Alors l'API répond <statut>
 
   Exemples:
-    | profil                  | endpoint                              | statut |
-    | aucun jeton             | POST /articles                        | 401    |
-    | jeton expiré            | POST /articles                        | 401    |
-    | jeton à signature falsifiée | POST /articles                    | 401    |
-    | acheteur                | POST /articles                        | 403    |
-    | vendeur                 | POST /articles                        | 201    |
-    | acheteur                | POST /photo-uploads                   | 403    |
-    | vendeur                 | POST /photo-uploads                   | 201    |
-    | aucun jeton             | GET /articles                         | 200    |
-    | vendeur                 | PUT /buyers/me/interests              | 403    |
-    | acheteur                | PUT /buyers/me/interests              | 200    |
-    | aucun jeton             | GET /notifications                    | 401    |
-    | vendeur                 | DELETE /admin/articles/{id}           | 403    |
+    | profil                      | endpoint                                    | statut |
+    | aucun jeton                 | POST /api/catalog/articles                  | 401    |
+    | jeton expiré                | POST /api/catalog/articles                  | 401    |
+    | jeton à signature falsifiée | POST /api/catalog/articles                  | 401    |
+    | acheteur                    | POST /api/catalog/articles                  | 403    |
+    | vendeur                     | POST /api/catalog/articles                  | 201    |
+    | acheteur                    | POST /api/catalog/photos/upload-urls        | 403    |
+    | vendeur                     | POST /api/catalog/photos/upload-urls        | 201    |
+    | aucun jeton                 | GET /api/catalog/articles                   | 200    |
+    | acheteur                    | GET /api/catalog/me/articles/{id}           | 403    |
+    | vendeur                     | PUT /api/notifications/me/interests         | 403    |
+    | acheteur                    | PUT /api/notifications/me/interests         | 200    |
+    | aucun jeton                 | GET /api/notifications/me/notifications     | 401    |
 
-Scénario: Un vendeur ne modifie pas l'article d'un autre vendeur
+Scénario: Un vendeur ne voit ni ne modifie l'article d'un autre vendeur
   Étant donné deux vendeurs authentifiés
-  Quand le vendeur B tente de modifier un article du vendeur A
-  Alors l'API répond 403
+  Quand le vendeur B tente de lire ou de modifier un article du vendeur A (GET ou PUT /api/catalog/me/articles/{id})
+  Alors l'API répond 404, comme pour un article inexistant (l'existence de l'article n'est pas révélée)
 
 Scénario: Réponses d'erreur sans fuite d'information
   Étant donné un appel refusé en 401 ou 403
   Alors la réponse ne contient ni trace d'appels ni détail technique
 ```
 
-Les points d'entrée ci-dessus sont des noms de travail ; ils seront figés dans la spécification OpenAPI des services.
+Les points d'entrée sont figés dans la spécification OpenAPI des services (`/api/catalog/docs`, `/api/notifications/docs`). La suppression par l'administrateur (EF-10) n'est pas réalisée dans le POC.
 
 ### US-09 : utiliser l'interface en français ou en anglais
 

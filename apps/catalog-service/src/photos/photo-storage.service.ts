@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { GetObjectCommand, HeadObjectCommand, NotFound, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectTaggingCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  NotFound,
+  PutObjectCommand,
+  PutObjectTaggingCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { EnvironmentVariables } from '../config/environment.js';
 import { buildPhotoKey, type PhotoContentType } from './photo-rules.js';
@@ -19,6 +27,9 @@ export interface StoredPhoto {
   sizeBytes: number | undefined;
 }
 
+/** Étiquette des photos envoyées mais pas encore rattachées à un article. */
+const PENDING_TAG = { Key: 'status', Value: 'pending' };
+
 /**
  * Accès au bucket privé des photos (ADR-0005). Les fichiers ne transitent pas par le service :
  * le navigateur les envoie directement à S3 avec une URL pré-signée.
@@ -28,6 +39,7 @@ export interface StoredPhoto {
  */
 @Injectable()
 export class PhotoStorageService implements OnModuleDestroy {
+  private readonly logger = new Logger(PhotoStorageService.name);
   private readonly client: S3Client;
   private readonly bucket: string;
   private readonly uploadTtlSeconds: number;
@@ -53,6 +65,8 @@ export class PhotoStorageService implements OnModuleDestroy {
   /**
    * URL d'envoi d'une photo. Le type et la taille déclarés sont signés : S3 refuse (403)
    * un envoi dont le Content-Type ou le Content-Length diffère.
+   * L'étiquette `status=pending`, signée dans l'URL, marque la photo comme non rattachée : la règle de cycle
+   * de vie du bucket (infra/terraform/bootstrap) supprime les envois abandonnés.
    */
   async createUploadUrl(sellerId: string, contentType: PhotoContentType, sizeBytes: number): Promise<UploadUrl> {
     const photoKey = buildPhotoKey(sellerId, randomUUID(), contentType);
@@ -61,6 +75,7 @@ export class PhotoStorageService implements OnModuleDestroy {
       Key: photoKey,
       ContentType: contentType,
       ContentLength: sizeBytes,
+      Tagging: `${PENDING_TAG.Key}=${PENDING_TAG.Value}`,
     });
     const uploadUrl = await getSignedUrl(this.client, command, {
       expiresIn: this.uploadTtlSeconds,
@@ -86,6 +101,26 @@ export class PhotoStorageService implements OnModuleDestroy {
         return null;
       }
       throw error;
+    }
+  }
+
+  /**
+   * Après l'enregistrement d'un article : retire l'étiquette `status=pending` des photos rattachées
+   * et la remet sur celles qu'une correction a détachées. Au mieux : un échec est journalisé sans annuler
+   * l'article (risque résiduel : photo rattachée supprimée par le cycle de vie, plan de remédiation).
+   */
+  async updateAttachment(attached: readonly string[], detached: readonly string[]): Promise<void> {
+    const results = await Promise.allSettled([
+      ...attached.map((Key) => this.client.send(new DeleteObjectTaggingCommand({ Bucket: this.bucket, Key }))),
+      ...detached.map((Key) =>
+        this.client.send(
+          new PutObjectTaggingCommand({ Bucket: this.bucket, Key, Tagging: { TagSet: [PENDING_TAG] } }),
+        ),
+      ),
+    ]);
+    const failures = results.filter((result) => result.status === 'rejected').length;
+    if (failures > 0) {
+      this.logger.warn(`Étiquettes de ${failures} photo(s) non mises à jour`);
     }
   }
 
