@@ -1,17 +1,6 @@
-import { EXCHANGE } from '@collector/contracts';
 import { BaseEnvironment, createEnvironmentValidator } from '@collector/nest-common';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUrl, Max, Min } from 'class-validator';
-
-/**
- * Chiffrement de la connexion à PostgreSQL, sur le modèle de `sslmode` de libpq :
- * - `disable` : en clair (docker compose en local) ;
- * - `require` : TLS sans vérification du certificat (POC sur RDS, rds.force_ssl) ;
- * - `verify-full` : TLS avec vérification du certificat par l'autorité de `DB_SSL_CA_FILE`
- *   (bundle RDS) ; c'est la cible du plan de remédiation.
- */
-export const DB_SSL_MODES = ['disable', 'require', 'verify-full'] as const;
-export type DbSslMode = (typeof DB_SSL_MODES)[number];
+import { IsInt, IsNotEmpty, IsOptional, IsString, IsUrl, Max, Min } from 'class-validator';
 
 /** Variables d'environnement de catalog-service. */
 export class EnvironmentVariables extends BaseEnvironment {
@@ -19,48 +8,14 @@ export class EnvironmentVariables extends BaseEnvironment {
 
   override API_PREFIX: string = 'api/catalog';
 
-  /** Exchange RabbitMQ des événements métier (S2-04). */
-  @IsString()
-  @IsNotEmpty()
-  RABBITMQ_EXCHANGE: string = EXCHANGE;
+  override DB_NAME: string = 'catalog';
 
-  // --- PostgreSQL (RDS sur EKS : identifiants issus de Secrets Manager) ---
-
-  @IsString()
-  @IsNotEmpty()
-  DB_HOST: string = 'localhost';
-
+  /** Intervalle de relève de l'outbox par le relais vers RabbitMQ, en millisecondes. */
   @Type(() => Number)
   @IsInt()
-  @Min(1)
-  @Max(65535)
-  DB_PORT: number = 5432;
-
-  @IsString()
-  @IsNotEmpty()
-  DB_USER: string = 'collector';
-
-  @IsString()
-  DB_PASSWORD: string = '';
-
-  @IsString()
-  @IsNotEmpty()
-  DB_NAME: string = 'collector';
-
-  @IsIn(DB_SSL_MODES)
-  DB_SSL_MODE: DbSslMode = 'disable';
-
-  /** Chemin du certificat de l'autorité (bundle RDS), exigé en `verify-full`. */
-  @IsOptional()
-  @IsString()
-  DB_SSL_CA_FILE?: string;
-
-  /**
-   * `run` : migrations appliquées au démarrage (local et POC à un réplica) ;
-   * `skip` : migrations lancées à part, par exemple par un Job Helm avant le déploiement.
-   */
-  @IsIn(['run', 'skip'])
-  DB_MIGRATIONS: 'run' | 'skip' = 'run';
+  @Min(100)
+  @Max(60_000)
+  OUTBOX_POLL_INTERVAL_MS: number = 1000;
 
   // --- Photos (S3, ADR-0005) ---
 

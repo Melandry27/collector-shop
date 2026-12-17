@@ -1,6 +1,4 @@
-import { EXCHANGE } from '@collector/contracts';
 import { BaseEnvironment, createEnvironmentValidator } from '@collector/nest-common';
-import { IsNotEmpty, IsString } from 'class-validator';
 
 /** Variables d'environnement de notification-service. */
 export class EnvironmentVariables extends BaseEnvironment {
@@ -8,10 +6,7 @@ export class EnvironmentVariables extends BaseEnvironment {
 
   override API_PREFIX: string = 'api/notifications';
 
-  /** Exchange RabbitMQ des événements métier (S2-04). */
-  @IsString()
-  @IsNotEmpty()
-  RABBITMQ_EXCHANGE: string = EXCHANGE;
+  override DB_NAME: string = 'notification';
 }
 
 export const validateEnvironment = createEnvironmentValidator(EnvironmentVariables);

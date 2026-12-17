@@ -14,12 +14,29 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['src/**/*.spec.ts'],
+    projects: [
+      {
+        extends: true,
+        test: { name: 'unit', include: ['src/**/*.spec.ts'] },
+      },
+      {
+        // Tests d'intégration : application complète sur un vrai PostgreSQL 17 (Testcontainers,
+        // ou serveur désigné par TEST_DB_HOST). Une base neuve par fichier de test.
+        extends: true,
+        test: {
+          name: 'integration',
+          include: ['src/**/*.int-spec.ts'],
+          globalSetup: ['src/testing/global-setup.ts'],
+          testTimeout: 30_000,
+          hookTimeout: 120_000,
+        },
+      },
+    ],
     coverage: {
       provider: 'v8',
       reporter: ['text-summary', 'lcov'],
       include: ['src/**/*.ts'],
-      exclude: ['src/**/*.spec.ts', 'src/main.ts', 'src/index.ts'],
+      exclude: ['src/**/*.spec.ts', 'src/**/*.int-spec.ts', 'src/testing/**', 'src/main.ts', 'src/index.ts', 'src/database/data-source.ts'],
     },
   },
 });
