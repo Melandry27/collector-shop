@@ -1,8 +1,18 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { App } from './App';
+import { App as Routed } from './App';
+import { ApiContext } from './api/api-context';
+import type { Api } from './api/client';
 import { fakeAuth, renderWithAuth } from './auth/test-utils';
 import { STORAGE_KEY, initialLanguage } from './i18n';
+
+const pending = () => new Promise<never>(() => undefined);
+const api = new Proxy({} as Api, { get: () => pending });
+const App = () => (
+  <ApiContext.Provider value={api}>
+    <Routed />
+  </ApiContext.Provider>
+);
 
 describe('App', () => {
   it('propose la connexion à un visiteur, sans lien vers les espaces privés', () => {
@@ -10,13 +20,13 @@ describe('App', () => {
     renderWithAuth(<App />, auth);
     fireEvent.click(screen.getByRole('button', { name: 'Se connecter' }));
     expect(auth.login).toHaveBeenCalled();
-    expect(screen.queryByRole('link', { name: 'Espace vendeur' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Espace acheteur' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Mes articles' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Notifications' })).not.toBeInTheDocument();
   });
 
   it.each([
-    ['seller', 'Espace vendeur', 'Espace acheteur'],
-    ['buyer', 'Espace acheteur', 'Espace vendeur'],
+    ['seller', 'Mes articles', 'Notifications'],
+    ['buyer', 'Notifications', 'Mes articles'],
   ] as const)('rôle %s : affiche « %s » et pas « %s »', (role, shown, hidden) => {
     renderWithAuth(<App />, fakeAuth({ status: 'authenticated', roles: [role] }), `/${role}`);
     expect(screen.getByRole('heading', { level: 1, name: shown })).toBeInTheDocument();
@@ -42,7 +52,7 @@ describe('App', () => {
 
   it('déplace le focus sur le contenu après une navigation', () => {
     renderWithAuth(<App />, fakeAuth(), '/inconnu');
-    fireEvent.click(screen.getByRole('link', { name: 'Retour à l’accueil' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Retour au catalogue' }));
     expect(screen.getByRole('main')).toHaveFocus();
   });
 

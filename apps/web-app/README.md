@@ -27,6 +27,10 @@ L'authentification (OIDC Authorization Code + PKCE S256, `oidc-client-ts`) se te
 
 `public/config.js` pointe sur `http://localhost:8080` ; adapter `keycloakUrl` si Keycloak écoute sur un autre port. Les rôles lus dans le jeton ne servent qu'à l'affichage : l'autorisation est faite par les API.
 
+## Développer sans les API
+
+`npm run dev:mock -w @collector/web-app` sert le front avec des API simulées par MSW (`src/mocks/`), conformes au client typé `src/api/`. La connexion reste réelle (Keycloak local). Les simulations et leur service worker sont exclus du build de production. `npm run dev` utilise les vrais services, relayés par le proxy Vite.
+
 ## Configuration d'exécution
 
 Le front lit sa configuration dans `/config.js` au chargement (`src/config.ts`). Dans l'image, nginx génère ce fichier à partir des variables d'environnement du conteneur : changer d'URL ne demande pas de reconstruire l'image. Les valeurs par défaut sont **relatives**, car le front, les API et Keycloak sont servis par la même ALB, dont le nom DNS change à chaque session du Learner Lab.
@@ -43,4 +47,4 @@ Image : `docker build -f apps/web-app/Dockerfile .` depuis la racine. Servie par
 
 ## Statut
 
-Coquille FR/EN, connexion OIDC PKCE et espaces protégés par rôle (S3-01). Les écrans métier arrivent en S3-05.
+Connexion OIDC PKCE (S3-01) et écrans métier en FR/EN (S3-05), développés contre des API simulées en attendant la fusion du back-end.

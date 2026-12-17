@@ -2,12 +2,16 @@
   "nav": {
     "label": "Main navigation",
     "skip": "Skip to content",
-    "home": "Home",
-    "seller": "Seller space",
-    "buyer": "Buyer space",
-    "backHome": "Back to home"
+    "backHome": "Back to the catalog",
+    "catalog": "Catalog",
+    "myArticles": "My listings",
+    "publish": "List an item",
+    "notifications": "Notifications",
+    "interests": "My interests"
   },
-  "language": { "label": "Language" },
+  "language": {
+    "label": "Language"
+  },
   "auth": {
     "login": "Sign in",
     "logout": "Sign out",
@@ -36,16 +40,141 @@
     "title": "Collectibles, from one collector to another",
     "intro": "Every listing passes an automated check before it goes on sale."
   },
-  "seller": {
-    "title": "Seller space",
-    "intro": "You are signed in with the seller role."
-  },
-  "buyer": {
-    "title": "Buyer space",
-    "intro": "You are signed in with the buyer role."
-  },
   "notFound": {
     "title": "Page not found",
     "body": "This address does not match any Collector.shop page."
+  },
+  "errors": {
+    "retry": "Try again",
+    "loadTitle": "Loading failed",
+    "loadBody": "Check your connection and try again.",
+    "sessionTitle": "Your session has expired",
+    "sessionBody": "Your session has expired. Sign in again to continue.",
+    "forbiddenBody": "Your account does not have the role required for this action."
+  },
+  "photo": {
+    "unavailable": "Photo unavailable"
+  },
+  "status": {
+    "PUBLISHED": "Published",
+    "REFUSED": "Refused",
+    "MANUAL_REVIEW": "In review"
+  },
+  "reasons": {
+    "MISSING_PHOTO": "A photo is missing or unreadable.",
+    "CONTACT_INFO_IN_DESCRIPTION": "The description contains an email address or a phone number.",
+    "ABNORMAL_PRICE": "The price must be above €0 and no more than €10,000.",
+    "PRICE_ABOVE_CATEGORY_MEDIAN": "The price is more than ten times the median price of the category."
+  },
+  "catalog": {
+    "category": "Category",
+    "allCategories": "All categories",
+    "loading": "Loading the catalog…",
+    "emptyTitle": "Nothing for sale",
+    "emptyAll": "Published items will appear here.",
+    "emptyCategory": "Nothing for sale in this category yet.",
+    "showAll": "See the whole catalog",
+    "count_one": "{{count}} item for sale",
+    "count_other": "{{count}} items for sale",
+    "freeShipping": "Free shipping",
+    "shipping": "+ {{price}} shipping",
+    "pagination": "Catalog pages",
+    "previous": "Previous",
+    "next": "Next",
+    "page": "Page {{page}} of {{pages}}"
+  },
+  "detail": {
+    "loading": "Loading the item…",
+    "goneTitle": "This item is no longer for sale",
+    "goneBody": "It was removed, or it was never published.",
+    "back": "Back to the catalog",
+    "photoAlt": "{{title}}, photo {{n}}",
+    "showPhoto": "Show photo {{n}}",
+    "shipping": "Shipping",
+    "total": "Total",
+    "description": "Description"
+  },
+  "myArticles": {
+    "title": "My listings",
+    "loading": "Loading your listings…",
+    "emptyTitle": "You haven’t listed anything yet",
+    "emptyBody": "List a first item: its status will show up here."
+  },
+  "notifications": {
+    "title": "Notifications",
+    "loading": "Loading your notifications…",
+    "emptyTitle": "No notifications",
+    "emptyBody": "Choose your interests to hear about new items.",
+    "new": "New",
+    "markRead": "Mark as read",
+    "markFailed": "The notification could not be marked as read. Try again."
+  },
+  "interests": {
+    "title": "My interests",
+    "intro": "You will be notified when an item is published in a checked category.",
+    "loading": "Loading your preferences…",
+    "legend": "Followed categories",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Your interests are saved.",
+    "saveFailed": "Saving failed. Your selection is kept, try again."
+  },
+  "publish": {
+    "title": "List an item",
+    "intro": "Your listing is checked automatically before it goes on sale.",
+    "photos": "Photos",
+    "photosHint": "1 to 5 photos, JPEG, PNG or WebP, 5 MB max each.",
+    "name": "Title",
+    "description": "Description",
+    "chooseCategory": "Choose a category",
+    "price": "Price (€)",
+    "shipping": "Shipping (€)",
+    "submit": "Submit listing",
+    "sending": "Checking…",
+    "waitingPhotos": "Uploading photos…",
+    "preview": "Preview of {{name}}",
+    "uploading": "Uploading {{name}}",
+    "uploaded": "Uploaded",
+    "remove": "Remove",
+    "removePhoto": "Remove {{name}}",
+    "retryPhoto": "Retry uploading {{name}}",
+    "uploadFailed": {
+      "session": "Session expired. Sign in again.",
+      "forbidden": "Your account cannot upload photos.",
+      "rejected": "Photo refused by the server.",
+      "network": "Upload failed."
+    },
+    "rejected": {
+      "type": "{{name}}: unsupported format. Choose a JPEG, PNG or WebP file.",
+      "size": "{{name}}: file is over 5 MB. Choose a lighter photo.",
+      "count": "{{name}}: 5 photos max per item."
+    },
+    "errors": {
+      "photosRequired": "Add at least one photo.",
+      "photosFailed": "A photo was not uploaded. Retry or remove it.",
+      "title": "Enter a title.",
+      "category": "Choose a category.",
+      "description": "Describe the item.",
+      "price": "Enter a price in euros, for example 45 or 45.50.",
+      "shipping": "Enter the shipping cost in euros (0 if shipping is free).",
+      "network": "The listing could not be sent. Your entries are kept, try again."
+    },
+    "outcome": {
+      "fix": "Fix and submit again",
+      "view": "View listing",
+      "PUBLISHED": {
+        "title": "Your item is for sale",
+        "body": "It passed the automated check and is visible in the catalog."
+      },
+      "REFUSED": {
+        "title": "Your item was refused",
+        "body": "The automated check found the following:"
+      },
+      "MANUAL_REVIEW": {
+        "title": "Your item is in review",
+        "body": "A person has to check it before it goes on sale. There is nothing for you to do for now."
+      }
+    },
+    "choosePhotos": "Choose photos"
   }
 }

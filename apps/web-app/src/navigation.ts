@@ -8,7 +8,9 @@ export interface NavItem {
 }
 
 export const navItems: NavItem[] = [
-  { to: '/', label: 'nav.home', end: true },
-  { to: '/seller', label: 'nav.seller', role: 'seller' },
-  { to: '/buyer', label: 'nav.buyer', role: 'buyer' },
+  { to: '/', label: 'nav.catalog', end: true },
+  { to: '/seller', label: 'nav.myArticles', role: 'seller', end: true },
+  { to: '/seller/new', label: 'nav.publish', role: 'seller' },
+  { to: '/buyer', label: 'nav.notifications', role: 'buyer', end: true },
+  { to: '/buyer/interests', label: 'nav.interests', role: 'buyer' },
 ];

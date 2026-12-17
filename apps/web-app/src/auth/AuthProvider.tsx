@@ -1,5 +1,5 @@
 import type { User, UserManager } from 'oidc-client-ts';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AuthContext, type AuthContextValue } from './auth-context';
 import { safeReturnTo } from './oidc';
 import { rolesFromAccessToken } from './roles';
@@ -39,6 +39,11 @@ export function AuthProvider({ manager, children }: AuthProviderProps) {
     };
   }, [manager]);
 
+  const getAccessToken = useCallback(async () => {
+    const current = await manager.getUser();
+    return current && !current.expired ? current.access_token : null;
+  }, [manager]);
+
   const value = useMemo<AuthContextValue>(() => {
     const profile = user?.profile;
     return {
@@ -73,12 +78,9 @@ export function AuthProvider({ manager, children }: AuthProviderProps) {
         });
         return completion.current;
       },
-      getAccessToken: async () => {
-        const current = await manager.getUser();
-        return current && !current.expired ? current.access_token : null;
-      },
+      getAccessToken,
     };
-  }, [manager, user, unavailable]);
+  }, [manager, user, unavailable, getAccessToken]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
