@@ -39,6 +39,12 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
+            # Racine en lecture seule (Trivy KSV-0014) ; psql n'écrit au plus que dans /tmp.
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
           resources:
             requests: {cpu: 10m, memory: 32Mi}
             limits: {memory: 128Mi}
+      volumes:
+        - {name: tmp, emptyDir: {}}
