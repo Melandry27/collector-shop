@@ -24,6 +24,8 @@ export interface TestApp {
   exchange: string;
   /** Bucket S3 simulé : photos « envoyées », lues par le contrôle automatique (HeadObject). */
   photos: Map<string, StoredPhoto>;
+  /** Mises à jour d'étiquettes demandées à S3 après chaque enregistrement d'article. */
+  photoTagUpdates: { attached: string[]; detached: string[] }[];
   /** Jeton d'accès signé par la clé de test, au format Keycloak. */
   tokenFor(user: TestUser): Promise<string>;
   close(): Promise<void>;
@@ -76,7 +78,13 @@ export async function createTestApp(env: Record<string, string> = {}): Promise<T
   await app.init();
 
   const photos = new Map<string, StoredPhoto>();
-  vi.spyOn(app.get(PhotoStorageService), 'findPhoto').mockImplementation((key) => Promise.resolve(photos.get(key) ?? null));
+  const storage = app.get(PhotoStorageService);
+  vi.spyOn(storage, 'findPhoto').mockImplementation((key) => Promise.resolve(photos.get(key) ?? null));
+  const photoTagUpdates: { attached: string[]; detached: string[] }[] = [];
+  vi.spyOn(storage, 'updateAttachment').mockImplementation((attached, detached) => {
+    photoTagUpdates.push({ attached: [...attached], detached: [...detached] });
+    return Promise.resolve();
+  });
 
   const sign = (user: TestUser, key: CryptoKey) =>
     new SignJWT({ preferred_username: user.username, realm_access: { roles: user.roles } })
@@ -91,6 +99,7 @@ export async function createTestApp(env: Record<string, string> = {}): Promise<T
     app,
     dataSource: app.get<DataSource>(getDataSourceToken()),
     photos,
+    photoTagUpdates,
     exchange: process.env.RABBITMQ_EXCHANGE!,
     tokenFor: (user) => sign(user, privateKey),
     close: async () => {
