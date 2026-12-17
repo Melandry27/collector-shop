@@ -40,6 +40,6 @@ export class InterestsController {
         );
       }
     });
-    return { categoryIds: [...dto.categoryIds].sort() };
+    return { categoryIds: [...dto.categoryIds].sort((a, b) => a.localeCompare(b)) };
   }
 }

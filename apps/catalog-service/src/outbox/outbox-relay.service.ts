@@ -22,6 +22,7 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
   private readonly logger = new Logger(OutboxRelay.name);
   private readonly intervalMs: number;
   private readonly published: Counter;
+  private readonly pending: Gauge;
   private timer?: NodeJS.Timeout;
   private running?: Promise<number>;
 
@@ -37,14 +38,10 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
       help: 'Événements de l’outbox publiés sur RabbitMQ',
       registers: [registry],
     });
-    const repository = dataSource.getRepository(OutboxEvent);
-    new Gauge({
+    this.pending = new Gauge({
       name: 'catalog_outbox_pending_events',
       help: 'Événements de l’outbox en attente de publication (croît si RabbitMQ est indisponible)',
       registers: [registry],
-      async collect() {
-        this.set(await repository.countBy({ publishedAt: IsNull() }));
-      },
     });
   }
 
@@ -73,9 +70,13 @@ export class OutboxRelay implements OnApplicationBootstrap, OnApplicationShutdow
   }
 
   private async relayBatch(): Promise<number> {
-    if (!this.rabbitMq.isConnected) {
-      return 0;
-    }
+    const published = this.rabbitMq.isConnected ? await this.publishBatch() : 0;
+    // Mesuré à chaque relève (index partiel sur les événements en attente : requête peu coûteuse).
+    this.pending.set(await this.dataSource.getRepository(OutboxEvent).countBy({ publishedAt: IsNull() }));
+    return published;
+  }
+
+  private publishBatch(): Promise<number> {
     return this.dataSource.transaction(async (manager) => {
       const events = await manager
         .createQueryBuilder(OutboxEvent, 'event')
