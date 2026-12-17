@@ -35,7 +35,25 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
-    command: start-dev
+    # Importe le realm du POC (infra/platform/keycloak/realm/), adapté au poste de développement :
+    # redirections vers Vite (http://localhost:5173) et HTTP autorisé. Aucun mot de passe n'est importé :
+    # voir apps/web-app/scripts/set-local-passwords.sh.
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -eu
+        realm=$$(</realm-src/collector-realm.json)
+        placeholder='https://$${ALB_DNS}'
+        local_url='http://localhost:5173'
+        strict='"sslRequired": "all"'
+        relaxed='"sslRequired": "none"'
+        realm=$${realm//"$$placeholder"/$$local_url}
+        realm=$${realm//"$$strict"/$$relaxed}
+        mkdir -p /opt/keycloak/data/import
+        printf '%s\n' "$$realm" > /opt/keycloak/data/import/collector-realm.json
+        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+    volumes:
+      - ./infra/platform/keycloak/realm:/realm-src:ro
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}

@@ -1,0 +1,51 @@
+{
+  "nav": {
+    "label": "Navigation principale",
+    "skip": "Aller au contenu",
+    "home": "Accueil",
+    "seller": "Espace vendeur",
+    "buyer": "Espace acheteur",
+    "backHome": "Retour à l’accueil"
+  },
+  "language": { "label": "Langue" },
+  "auth": {
+    "login": "Se connecter",
+    "logout": "Se déconnecter",
+    "checking": "Vérification de votre session…",
+    "unavailable": "Le service de connexion ne répond pas. Réessayez dans quelques instants.",
+    "required": {
+      "title": "Connectez-vous pour continuer",
+      "seller": "L’espace vendeur est réservé aux comptes vendeur.",
+      "buyer": "L’espace acheteur est réservé aux comptes acheteur.",
+      "admin": "Cette page est réservée aux administrateurs."
+    },
+    "forbidden": {
+      "title": "Accès réservé",
+      "seller": "Votre compte n’a pas le rôle vendeur.",
+      "buyer": "Votre compte n’a pas le rôle acheteur.",
+      "admin": "Votre compte n’a pas le rôle administrateur."
+    },
+    "callback": {
+      "pending": "Connexion en cours…",
+      "failedTitle": "La connexion n’a pas abouti",
+      "failedBody": "Le lien de connexion a expiré ou a déjà servi. Relancez la connexion.",
+      "retry": "Réessayer"
+    }
+  },
+  "home": {
+    "title": "Les objets de collection, de particulier à particulier",
+    "intro": "Chaque annonce passe un contrôle automatique avant d’être mise en vente."
+  },
+  "seller": {
+    "title": "Espace vendeur",
+    "intro": "Vous êtes connecté avec le rôle vendeur."
+  },
+  "buyer": {
+    "title": "Espace acheteur",
+    "intro": "Vous êtes connecté avec le rôle acheteur."
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "body": "Cette adresse ne correspond à aucune page de Collector.shop."
+  }
+}

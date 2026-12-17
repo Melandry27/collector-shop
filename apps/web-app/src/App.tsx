@@ -1,25 +1,34 @@
-import type { AppConfig } from './config';
+import { Route, Routes } from 'react-router';
+import { ProtectedRoute } from './auth/ProtectedRoute';
+import { CALLBACK_PATH } from './auth/oidc';
+import { AppLayout } from './layout/AppLayout';
+import { Callback } from './pages/Callback';
+import { Home, NotFound, Space } from './pages/SimplePages';
 
-interface AppProps {
-  config: AppConfig;
-}
-
-export function App({ config }: AppProps) {
+export function App() {
   return (
-    <>
-      <header>
-        <h1>Collector.shop</h1>
-        <p>La place de marché des objets de collection entre particuliers.</p>
-      </header>
-      <main>
-        <section aria-labelledby="catalogue-title">
-          <h2 id="catalogue-title">Catalogue</h2>
-          <p>Le catalogue arrive bientôt.</p>
-        </section>
-      </main>
-      <footer>
-        <small>API catalogue : {config.apiCatalogUrl}</small>
-      </footer>
-    </>
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route path="/" element={<Home />} />
+        <Route path={CALLBACK_PATH} element={<Callback />} />
+        <Route
+          path="/seller"
+          element={
+            <ProtectedRoute role="seller">
+              <Space kind="seller" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/buyer"
+          element={
+            <ProtectedRoute role="buyer">
+              <Space kind="buyer" />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
   );
 }
