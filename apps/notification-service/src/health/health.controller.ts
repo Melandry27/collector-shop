@@ -1,3 +1,4 @@
+import { Public } from '@collector/nest-common';
 import { Controller, Get } from '@nestjs/common';
 import { HealthCheck, HealthCheckResult, HealthCheckService } from '@nestjs/terminus';
 
@@ -7,6 +8,7 @@ import { HealthCheck, HealthCheckResult, HealthCheckService } from '@nestjs/term
  * - `/health` (readiness) : le service est prêt à recevoir du trafic ; les vérifications
  *   de PostgreSQL et de RabbitMQ y seront ajoutées avec ces dépendances (503 si l'une échoue).
  */
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(private readonly health: HealthCheckService) {}

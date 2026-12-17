@@ -1,4 +1,4 @@
-import { MetricsModule } from '@collector/nest-common';
+import { AuthModule, MetricsModule } from '@collector/nest-common';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { TerminusModule } from '@nestjs/terminus';
@@ -11,6 +11,8 @@ import { InfoController } from './info/info.controller.js';
     ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, validate: validateEnvironment }),
     TerminusModule,
     MetricsModule.forRoot({ serviceName: 'catalog-service' }),
+    // Jetons Keycloak : toutes les routes sont protégées sauf celles marquées @Public() (S3-01).
+    AuthModule.forRootFromConfig(),
   ],
   controllers: [HealthController, InfoController],
 })

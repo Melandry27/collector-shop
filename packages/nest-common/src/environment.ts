@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { ClassConstructor, plainToInstance, Type } from 'class-transformer';
-import { IsInt, IsNotEmpty, IsString, Max, Min, validateSync } from 'class-validator';
+import { IsInt, IsNotEmpty, IsOptional, IsString, IsUrl, Max, Min, validateSync } from 'class-validator';
 
 /**
  * Variables d'environnement communes aux services. Chaque service étend cette classe
@@ -22,6 +22,18 @@ export class BaseEnvironment {
   @IsString()
   @IsNotEmpty()
   APP_VERSION: string = 'dev';
+
+  /**
+   * Émetteur des jetons (URL publique du realm Keycloak). En local :
+   * http://localhost:8080/realms/collector ; sur EKS : https://<ALB>/auth/realms/collector.
+   */
+  @IsUrl({ require_tld: false, require_protocol: true })
+  OIDC_ISSUER: string = 'http://localhost:8080/realms/collector';
+
+  /** JWKS du realm, par l'adresse interne de Keycloak sur EKS (sinon déduite de OIDC_ISSUER). */
+  @IsOptional()
+  @IsUrl({ require_tld: false, require_protocol: true })
+  OIDC_JWKS_URI?: string;
 }
 
 /**
