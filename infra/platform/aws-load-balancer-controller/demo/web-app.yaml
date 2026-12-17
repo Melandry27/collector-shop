@@ -33,6 +33,16 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
+            # Système de fichiers racine en lecture seule (Trivy KSV-0014). nginx n'écrit que
+            # dans /tmp (pid, fichiers temporaires) et dans conf.d (configuration générée au
+            # démarrage depuis /etc/nginx/templates) : deux volumes emptyDir.
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: nginx-conf, mountPath: /etc/nginx/conf.d}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        - {name: nginx-conf, emptyDir: {}}
 ---
 apiVersion: v1
 kind: Service
