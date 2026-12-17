@@ -6,7 +6,8 @@ import { getDataSourceToken } from '@nestjs/typeorm';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey } from 'jose';
 import pg from 'pg';
 import type { DataSource } from 'typeorm';
-import { inject } from 'vitest';
+import { inject, vi } from 'vitest';
+import { PhotoStorageService, type StoredPhoto } from '../photos/photo-storage.service.js';
 
 export const TEST_ISSUER = 'http://localhost:8080/realms/collector';
 
@@ -19,6 +20,8 @@ export interface TestUser {
 export interface TestApp {
   app: INestApplication;
   dataSource: DataSource;
+  /** Bucket S3 simulé : photos « envoyées », lues par le contrôle automatique (HeadObject). */
+  photos: Map<string, StoredPhoto>;
   /** Jeton d'accès signé par la clé de test, au format Keycloak. */
   tokenFor(user: TestUser): Promise<string>;
   close(): Promise<void>;
@@ -28,7 +31,8 @@ export const newUser = (roles: string[], username = 'test-user'): TestUser => ({
 
 /**
  * Application catalog-service complète sur une base PostgreSQL neuve (migrations appliquées au démarrage).
- * Seule la récupération des clés publiques de Keycloak (JWKS) est remplacée par une clé locale.
+ * Seuls les appels externes sont simulés : clés publiques de Keycloak (JWKS) et lecture des photos dans S3.
+ * La signature des URL pré-signées reste celle du SDK AWS (calcul local, sans réseau).
  */
 export async function createTestApp(): Promise<TestApp> {
   const server = inject('testDatabaseServer');
@@ -63,6 +67,9 @@ export async function createTestApp(): Promise<TestApp> {
   configureApp(app, { apiPrefix: 'api/catalog' });
   await app.init();
 
+  const photos = new Map<string, StoredPhoto>();
+  vi.spyOn(app.get(PhotoStorageService), 'findPhoto').mockImplementation((key) => Promise.resolve(photos.get(key) ?? null));
+
   const sign = (user: TestUser, key: CryptoKey) =>
     new SignJWT({ preferred_username: user.username, realm_access: { roles: user.roles } })
       .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
@@ -75,6 +82,7 @@ export async function createTestApp(): Promise<TestApp> {
   return {
     app,
     dataSource: app.get<DataSource>(getDataSourceToken()),
+    photos,
     tokenFor: (user) => sign(user, privateKey),
     close: async () => {
       await app.close();

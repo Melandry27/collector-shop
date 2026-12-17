@@ -57,6 +57,15 @@ describe('API du catalogue (S3-02)', () => {
     );
   };
 
+  /** Article conforme dont la photo a été envoyée dans le bucket (simulé). */
+  const conformArticle = (overrides: Record<string, unknown> = {}) => {
+    const article = validArticle(overrides);
+    for (const key of article.photoKeys as string[]) {
+      testApp.photos.set(key, { contentType: 'image/jpeg', sizeBytes: 250_000 });
+    }
+    return article;
+  };
+
   beforeAll(async () => {
     testApp = await createTestApp();
     app = testApp.app;
@@ -122,13 +131,13 @@ describe('API du catalogue (S3-02)', () => {
       await request(app.getHttpServer()).post(url).auth(buyerToken, { type: 'bearer' }).send(validArticle()).expect(403);
     });
 
-    it('enregistre l’article en attente de contrôle, avec sa boutique et son historique de prix', async () => {
+    it('enregistre l’article contrôlé, avec sa boutique et son historique de prix', async () => {
       const res = await request(app.getHttpServer())
         .post(url)
         .auth(sellerToken, { type: 'bearer' })
-        .send(validArticle({ title: '  Titre avec espaces  ' }))
+        .send(conformArticle({ title: '  Titre avec espaces  ' }))
         .expect(201);
-      expect(res.body).toEqual({ id: expect.any(String), status: 'PENDING_REVIEW', reasons: [] });
+      expect(res.body).toEqual({ id: expect.any(String), status: 'PUBLISHED', reasons: [] });
 
       const manager = testApp.dataSource.manager;
       const article = await manager.findOneOrFail(Article, { where: { id: res.body.id }, relations: { photos: true } });
@@ -141,16 +150,17 @@ describe('API du catalogue (S3-02)', () => {
     });
 
     it('réutilise la boutique existante du vendeur', async () => {
-      await request(app.getHttpServer()).post(url).auth(sellerToken, { type: 'bearer' }).send(validArticle()).expect(201);
+      await request(app.getHttpServer()).post(url).auth(sellerToken, { type: 'bearer' }).send(conformArticle()).expect(201);
       expect(await testApp.dataSource.manager.countBy(Shop, { sellerId: seller.id })).toBe(1);
     });
 
-    it('accepte une soumission sans photo : le contrôle la refusera (MISSING_PHOTO)', async () => {
-      await request(app.getHttpServer())
+    it('accepte une soumission sans photo : le contrôle la refuse (MISSING_PHOTO), sans erreur 400', async () => {
+      const res = await request(app.getHttpServer())
         .post(url)
         .auth(sellerToken, { type: 'bearer' })
         .send(validArticle({ photoKeys: [] }))
         .expect(201);
+      expect(res.body).toMatchObject({ status: 'REFUSED', reasons: ['MISSING_PHOTO'] });
     });
 
     it.each([
@@ -195,11 +205,11 @@ describe('API du catalogue (S3-02)', () => {
         .auth(sellerToken, { type: 'bearer' })
         .expect(200);
       expect(mine.body.length).toBeGreaterThan(0);
-      expect(mine.body[0]).toEqual({
+      expect(mine.body).toContainEqual({
         id: expect.any(String),
         title: expect.any(String),
-        status: 'PENDING_REVIEW',
-        reasons: [],
+        status: 'REFUSED',
+        reasons: ['MISSING_PHOTO'],
         priceCents: 4500,
         updatedAt: expect.any(String),
       });
@@ -226,9 +236,9 @@ describe('API du catalogue (S3-02)', () => {
     });
 
     it('ne liste que les articles publiés, les plus récents d’abord, sans données du vendeur', async () => {
-      const res = await request(app.getHttpServer()).get('/api/catalog/articles').expect(200);
-      expect(res.body.total).toBe(2);
-      expect(res.body.items.map((a: { id: string }) => a.id)).toEqual([newer.id, older.id]);
+      const res = await request(app.getHttpServer()).get('/api/catalog/articles?categoryId=timbres').expect(200);
+      expect(res.body.total).toBe(1);
+      expect(res.body.items.map((a: { id: string }) => a.id)).toEqual([newer.id]);
       const [item] = res.body.items;
       expect(Object.keys(item).sort()).toEqual(
         ['categoryId', 'currency', 'id', 'photoUrls', 'priceCents', 'publishedAt', 'shippingCents', 'title'].sort(),
@@ -244,8 +254,14 @@ describe('API du catalogue (S3-02)', () => {
       const byCategory = await request(app.getHttpServer()).get('/api/catalog/articles?categoryId=monnaies').expect(200);
       expect(byCategory.body).toMatchObject({ total: 1, items: [{ id: older.id }] });
 
-      const page2 = await request(app.getHttpServer()).get('/api/catalog/articles?page=2&pageSize=1').expect(200);
-      expect(page2.body).toMatchObject({ total: 2, items: [{ id: older.id }] });
+      // Ordre : publiés en S3-02 (maintenant), puis timbres (10/12), puis monnaies (01/12).
+      const all = await request(app.getHttpServer()).get('/api/catalog/articles?pageSize=50').expect(200);
+      const ids = all.body.items.map((a: { id: string }) => a.id);
+      expect(ids.slice(-2)).toEqual([newer.id, older.id]);
+      const last = await request(app.getHttpServer())
+        .get(`/api/catalog/articles?page=${all.body.total}&pageSize=1`)
+        .expect(200);
+      expect(last.body).toMatchObject({ total: all.body.total, items: [{ id: older.id }] });
     });
 
     it.each(['page=0', 'pageSize=51', 'page=abc'])('refuse une pagination invalide (400) : %s', async (query) => {
@@ -260,8 +276,8 @@ describe('API du catalogue (S3-02)', () => {
     });
 
     it('répond 404 pour un article non publié, inexistant ou un identifiant mal formé', async () => {
-      const [pending] = await testApp.dataSource.manager.findBy(Article, { status: ArticleStatus.PendingReview });
-      await request(app.getHttpServer()).get(`/api/catalog/articles/${pending.id}`).expect(404);
+      const [refused] = await testApp.dataSource.manager.findBy(Article, { status: ArticleStatus.Refused });
+      await request(app.getHttpServer()).get(`/api/catalog/articles/${refused.id}`).expect(404);
       await request(app.getHttpServer()).get(`/api/catalog/articles/${randomUUID()}`).expect(404);
       await request(app.getHttpServer()).get('/api/catalog/articles/pas-un-uuid').expect(404);
     });
