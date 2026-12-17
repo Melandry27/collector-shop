@@ -1,124 +1,153 @@
 # Protocole d'expérimentation (bac à sable)
 
-Une section par technologie testée. Cette version couvre deux expérimentations menées le 15/12/2026 dans le Learner Lab : **Terraform + EKS/RDS** (cartes S2-01) et **ALB + HTTPS** (S2-02), plus le premier **CD** (S2-08). Critères visés : C1 (protocole), C2, C4 et C5 (environnement managé).
+Carte S2-06 · Critère **C1** (protocole), et en appui C2, C4, C5 et C8.
 
-## 1. Objectifs et hypothèses
+Ce document est la synthèse. Le détail de chaque expérimentation (hypothèses, commandes, mesures, difficultés) est dans un fichier par technologie :
 
-| # | Hypothèse | Verdict |
-|---|---|---|
-| H1 | Terraform seul crée l'infrastructure complète (réseau, EKS, RDS, secret, certificat) dans les contraintes du Learner Lab (LabRole, pas de création IAM) | Confirmée |
-| H2 | Un nœud t3.medium peut accueillir bien plus que 17 pods grâce à la prefix delegation (110 attendus) | Confirmée |
-| H3 | L'AWS Load Balancer Controller fonctionne sans IRSA ni Pod Identity, avec les droits du nœud (LabRole) | Confirmée |
-| H4 | Un certificat auto-signé importé dans ACM permet un ALB en HTTPS sans nom de domaine | Confirmée (avertissement de certificat attendu côté navigateur) |
-| H5 | La CI pousse des images signées par le SHA du commit dans ECR après un scan Trivy bloquant | Confirmée |
+| Fichier | Technologies | Cartes | Date |
+|---|---|---|---|
+| [terraform-alb.md](terraform-alb.md) | Terraform, EKS, RDS, ECR, CD, AWS Load Balancer Controller, HTTPS sans domaine | S2-01, S2-02, S2-08 | 15/12/2026 |
+| [keycloak.md](keycloak.md) | Keycloak (opérateur), OIDC PKCE, JWT | S2-03 | 15/12/2026 |
+| [rabbitmq.md](rabbitmq.md) | RabbitMQ (Cluster Operator), messages persistants | S2-04 | 15/12/2026 |
+| [monitoring.md](monitoring.md) | Prometheus, Grafana (kube-prometheus-stack) | S2-05 | 15/12/2026 |
 
-## 2. Environnement de test
+## 1. Objectifs
+
+Valider, **avant de développer la fonctionnalité métier**, que chaque brique de l'architecture du POC fonctionne dans l'environnement réel (AWS Academy Learner Lab) et dans ses contraintes : pas de création de rôle IAM, pas de nom de domaine, sessions de 4 heures détruites à chaque fois, budget limité. Chaque essai doit conclure par une **décision argumentée** : adoption, adoption sous condition ou rejet.
+
+Ce protocole ne teste pas un simple appel REST ni des tests unitaires locaux : il porte sur l'hébergement, l'orchestration, l'exposition sécurisée, l'identité, la communication asynchrone et l'observabilité, sur un environnement managé.
+
+## 2. Hypothèses et verdicts
+
+| # | Hypothèse | Verdict | Détail |
+|---|---|---|---|
+| H1 | Terraform seul recrée l'infrastructure complète (VPC, EKS, RDS, secrets, certificat) avec le rôle imposé LabRole | **Confirmée**, après contournement d'une SCP sur S3 | [terraform-alb.md](terraform-alb.md) |
+| H2 | Deux nœuds t3.medium suffisent au POC grâce à la *prefix delegation* (110 pods par nœud) | **Confirmée** pour le nombre de pods ; **mémoire limitante** une fois toute la plateforme installée | [terraform-alb.md](terraform-alb.md), [monitoring.md](monitoring.md) |
+| H3 | L'AWS Load Balancer Controller fonctionne avec les seuls droits du nœud (ni IRSA ni Pod Identity) | **Confirmée** | [terraform-alb.md](terraform-alb.md) |
+| H4 | Un certificat auto-signé importé dans ACM fournit un HTTPS suffisant pour PKCE, sans nom de domaine | **Confirmée** : contexte sécurisé et flux PKCE S256 complet dans le navigateur | [terraform-alb.md](terraform-alb.md), [keycloak.md](keycloak.md) |
+| H5 | Keycloak, installé par son opérateur sur RDS PostgreSQL en TLS, émet des jetons vérifiables par sa JWKS et impose PKCE au client public | **Confirmée** | [keycloak.md](keycloak.md) |
+| H6 | RabbitMQ ne perd aucun message persistant, y compris si le consommateur ou le broker redémarre | **Confirmée** sur 1 000 messages par scénario | [rabbitmq.md](rabbitmq.md) |
+| H7 | Prometheus collecte les métriques des services (`/metrics`) et Grafana les présente sans ressource dédiée | **Confirmée**, avec des limites mémoire à relever | [monitoring.md](monitoring.md) |
+| H8 | Le pipeline pousse dans ECR, avec le SHA de `main` pour étiquette, des images sans vulnérabilité CRITICAL ou HIGH corrigeable | **Confirmée** : 0 vulnérabilité aux scans ECR | [terraform-alb.md](terraform-alb.md) |
+
+## 3. Environnement
 
 | Élément | Valeur |
 |---|---|
-| Compte, région | AWS Academy Learner Lab, us-east-1 |
-| Kubernetes (EKS) | 1.37 (nœuds v1.37.3-eks, Amazon Linux 2023, containerd 2.3.7) |
-| Nœuds | 2 × t3.medium, sous-réseaux publics ; RDS PostgreSQL db.t3.micro en sous-réseaux privés, sans Multi-AZ |
-| Terraform | 1.15.8 ; provider hashicorp/aws 6.75.0, tls 4.4.2, random 3.9.1 |
-| Helm | 4.1.0 ; chart `eks/aws-load-balancer-controller` 3.8.0 (contrôleur v3.8.0) |
-| Poste | WSL Ubuntu, AWS CLI, kubectl, gh |
+| Compte | AWS Academy Learner Lab, région us-east-1, rôle LabRole, identifiants temporaires |
+| Kubernetes | EKS 1.37, 2 nœuds t3.medium (Amazon Linux 2023), sous-réseaux publics, sans NAT Gateway |
+| Base | RDS PostgreSQL 17 db.t3.micro, sous-réseaux privés, TLS imposé, sans Multi-AZ |
+| Outils | Terraform 1.15.8 (provider AWS 6.75.0), Helm 4.1.0, kubectl, AWS CLI v2, GitHub Actions |
+| Briques | AWS Load Balancer Controller 3.8.0 ; Keycloak 26.8.2 (opérateur) ; RabbitMQ 4.3.4 (Cluster Operator 2.23.3, cert-manager 1.21.3) ; kube-prometheus-stack 96.2.2 |
+| Poste | WSL Ubuntu ; vérifications navigateur dans Chrome |
 
-## 3. Technologies et interactions
+## 4. Technologies et interactions
 
 ```mermaid
 flowchart LR
-  GH[GitHub Actions<br/>cd.yml] -->|build + Trivy + push<br/>tag = SHA| ECR[(ECR<br/>3 dépôts)]
-  TF[Terraform<br/>bootstrap + dev] --> VPC[VPC, EKS, RDS,<br/>Secrets Manager, ACM]
-  Client[Navigateur / curl] -->|80 → 301| ALB[ALB internet-facing<br/>groupe collector]
-  Client -->|443, certificat auto-signé ACM| ALB
-  ALB -->|target-type ip, /healthz| Pods[Pods web-app<br/>nginx :8080]
-  LBC[AWS Load Balancer Controller<br/>kube-system] -->|crée ALB, listeners,<br/>target groups| ALB
-  Ing[Ingress alb] --> LBC
-  ECR -->|pull par le nœud| Pods
+  subgraph CI["GitHub Actions"]
+    CD["cd.yml<br/>build, Trivy, push"]
+  end
+  ECR[("ECR<br/>tag = SHA")]
+  TF["Terraform<br/>bootstrap + dev"]
+
+  subgraph AWS["Learner Lab, us-east-1"]
+    ALB["ALB HTTPS<br/>certificat auto-signé ACM"]
+    subgraph EKS["EKS 1.37"]
+      LBC["AWS Load Balancer<br/>Controller"]
+      FE["web-app"]
+      KC["Keycloak<br/>(opérateur)"]
+      CAT["catalog-service"]
+      MQ["RabbitMQ<br/>(Cluster Operator)"]
+      PROM["Prometheus<br/>+ Grafana"]
+    end
+    RDS[("RDS PostgreSQL 17")]
+    SM["Secrets Manager"]
+  end
+
+  User["Navigateur"] -->|"HTTPS, PKCE S256"| ALB
+  ALB -->|"/"| FE
+  ALB -->|"/auth"| KC
+  LBC -.->|"crée et configure"| ALB
+  KC -->|"JDBC TLS"| RDS
+  CAT -->|"client credentials"| KC
+  CAT -->|"article.publie"| MQ
+  PROM -.->|"scrape /metrics"| CAT
+  PROM -.->|"scrape"| MQ
+  SM -.->|"identifiants RDS"| KC
+  CD --> ECR
+  ECR -->|"pull"| FE
+  ECR -->|"pull"| CAT
+  TF -->|"provisionne"| AWS
 ```
 
-Le contrôleur observe l'Ingress, crée l'ALB et ses listeners par l'API ELBv2 avec les droits du nœud (LabRole) et enregistre directement les IP des pods comme cibles.
+## 5. Méthode et reproductibilité
 
-## 4. Étapes de reproduction
+- **Une session de lab = un cycle complet** : `scripts/session-start.sh`, `terraform apply`, installation des briques, mesures, `scripts/session-end.sh`, `terraform destroy`. Toutes les commandes figurent dans chaque fichier et dans les README de `infra/terraform/` et `infra/platform/*/`.
+- **Tout est versionné** : Terraform, valeurs Helm, manifestes, realm Keycloak (sans secret), dashboard Grafana, scripts de test (`keycloak-token.mjs`). Les secrets sont générés pendant la session et ne quittent pas le cluster ou Secrets Manager.
+- **Mesures** : durées chronométrées (`time`), compteurs et latences de PerfTest pour RabbitMQ, histogrammes Prometheus pour la latence HTTP, vérifications dans le navigateur (contexte sécurisé, flux PKCE).
 
-Prérequis : identifiants du lab dans `~/.aws/credentials` (vérifier avec `aws sts get-caller-identity --query Account`).
-
-```bash
-# 1. Socle (une seule fois). Voir infra/terraform/README.md
-cd infra/terraform/bootstrap
-terraform init && terraform plan -out tfplan && terraform apply tfplan
-cp backend.tf.example backend.tf
-terraform init -migrate-state -backend-config="bucket=collector-tfstate-<compte>"
-
-# 2. À chaque session
-./scripts/session-start.sh --github-secrets          # vérifications, state distant, secrets GitHub
-terraform -chdir=infra/terraform/environments/dev plan -out tfplan
-time terraform -chdir=infra/terraform/environments/dev apply tfplan
-rm infra/terraform/environments/dev/tfplan
-./scripts/session-start.sh                           # kubeconfig, nœuds, StorageClass gp3
-
-# 3. Premier CD
-gh workflow run cd.yml --ref main && gh run watch
-aws ecr describe-images --repository-name web-app --query 'imageDetails[].imageTags'
-
-# 4. AWS Load Balancer Controller (commande complète en tête de
-#    infra/platform/aws-load-balancer-controller/values.yaml)
-helm repo add eks https://aws.github.io/eks-charts && helm repo update
-helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller \
-  --version 3.8.0 -n kube-system -f infra/platform/aws-load-balancer-controller/values.yaml \
-  --set clusterName=collector-dev --set region=us-east-1 \
-  --set vpcId="$(terraform -chdir=infra/terraform/environments/dev output -raw vpc_id)" --wait
-
-# 5. Démonstration (voir infra/platform/aws-load-balancer-controller/demo/README.md)
-export WEB_APP_IMAGE=<registre ECR>/web-app:<SHA de main>
-export CERTIFICATE_ARN="$(terraform -chdir=infra/terraform/environments/dev output -raw certificate_arn)"
-kubectl apply -f namespace.yaml
-envsubst < web-app.yaml | kubectl apply -f -
-envsubst < ingress.yaml | kubectl apply -f -
-curl -sI http://<dns-alb>      # 301
-curl -skI https://<dns-alb>    # 200
-```
-
-## 5. Résultats
+## 6. Résultats clés
 
 | Mesure | Résultat |
 |---|---|
-| `terraform apply` du socle (après correction) | 14 ressources, **1 min 14 s** (23 ressources dans le state après migration, `plan` = no changes) |
-| `terraform plan` de `dev` | 30 ressources à créer, 0 modification, 0 destruction, 23 s |
-| `terraform apply` de `dev` | 30 ressources, **14 min 58 s** (cluster EKS 10 min 25 s, node group 1 min 59 s, add-ons 16 à 46 s, RDS en parallèle) |
-| `session-start.sh` après l'apply | 1 min 22 s ; 2 nœuds Ready ; StorageClass `gp3` par défaut |
-| Capacité des nœuds | `pods: 110` sur chacun (H2) ; `aws-node` 2/2 avec `aws-eks-nodeagent` ; `metrics-server` ×2 Running ; `kubectl top nodes` répond (CPU 2 %, mémoire 16-17 %) |
-| CD `cd.yml` (run 49551887501) | succès en environ 50 s ; 3 jobs de 29 à 49 s (build, Trivy bloquant, push) |
-| ECR | tag SHA du commit de `main` présent dans les 3 dépôts ; scan à l'envoi (BASIC) : `web-app` COMPLETE sans vulnérabilité ; les deux autres encore IN_PROGRESS à la lecture |
-| Installation du contrôleur | 42 s, Deployment 2/2 Ready, aucun message d'erreur dans les logs, compte de service sans annotation de rôle (H3) |
-| Création de l'ALB | adresse DNS obtenue 13 s après l'application de l'Ingress ; état `provisioning` puis réponse 301 après **127 s** |
-| `curl -sI http://<dns>` | `301`, `Location: https://<dns>:443/` |
-| `curl -skI https://<dns>` | `HTTP/2 200` ; `/healthz` = 200 ; 2 cibles `healthy` |
-| Contexte sécurisé (vérifié dans Chrome, certificat auto-signé accepté) | `window.isSecureContext = true` ; `crypto.subtle.digest` SHA-256 fonctionne : **PKCE utilisable sans nom de domaine** |
-| Certificat servi | auto-signé `O=Collector.shop (POC)`, `CN=*.us-east-1.elb.amazonaws.com`, valable jusqu'au 14/01/2027 (H4) |
+| Création de l'environnement (`terraform apply` de dev, 30 ressources) | **14 min 58 s**, dont 10 min 25 s pour le cluster EKS |
+| Capacité des nœuds | 110 pods par nœud (au lieu d'environ 17) |
+| ALB : création puis première réponse | 13 s pour l'adresse, environ 2 min pour être actif ; HTTP → 301, HTTPS → 200 |
+| Contexte sécurisé avec certificat auto-signé | `isSecureContext = true`, SHA-256 Web Crypto disponible, flux PKCE S256 complet |
+| Keycloak | opérateur Ready en 68 s, realm importé en 1 min 17 s, jeton RS256 vérifié par la JWKS |
+| RabbitMQ, 1 000 messages persistants | 1 000 reçus, 0 perdu ; latence médiane 6,5 ms, p99 29,4 ms |
+| RabbitMQ, consommateur arrêté puis relancé | 1 000 messages en file puis 1 000 reçus |
+| RabbitMQ, broker supprimé | 1 000 messages conservés, pod de nouveau Ready en 69 s |
+| Observabilité | 19 cibles Prometheus actives ; p95 de catalog-service ≈ 4,8 ms ; 0 erreur 5xx |
+| Images | 0 vulnérabilité aux scans ECR des 3 images |
 
-## 6. Difficultés rencontrées
+## 7. Difficultés principales
 
-| Difficulté | Cause | Solution |
+| Difficulté | Solution | Enseignement |
 |---|---|---|
-| Premier `apply` du socle en échec (403) | Une SCP du Learner Lab refuse `s3:GetBucketObjectLockConfiguration`, que le provider AWS appelle après la création d'un `aws_s3_bucket` | Les buckets sont créés par l'AWS CLI (`terraform_data`, idempotent : `head-bucket \|\| create-bucket`) ; leurs configurations restent des ressources `aws_s3_bucket_*`. Les buckets déjà créés ont été retirés du state (`terraform state rm`, rien supprimé dans AWS) puis repris sans recréation. Correctif dans la PR #44 |
-| `terraform output` impossible pendant la migration du state | `backend.tf` copié mais non initialisé : le nom du bucket sortait vide | Passer le nom du bucket en clair (`collector-tfstate-<compte>`) à `init -migrate-state` |
-| Scan ECR en « FAILED » sur 1 manifeste par image | buildx publie un index OCI avec un manifeste d'attestation (non exécutable), que le scan ne sait pas lire (`UnsupportedImageError`) | Comportement attendu ; le scan significatif est celui du manifeste de l'image. Le Trivy bloquant de la CI reste le contrôle de référence |
-| `/auth` (Keycloak, S2-03) servait la page du front | Dans un groupe d'ALB, la règle `/*` du front passait avant `/auth` (ordre alphabétique des Ingress) | Annotation `group.order` : Keycloak 10, front 100 |
-| ALB injoignable les 2 premières minutes | Provisionnement de l'ALB (état `provisioning`) | Attendre l'état actif avant de tester ; compter environ 2 minutes |
+| Une SCP du lab interdit `s3:GetBucketObjectLockConfiguration` : `aws_s3_bucket` échoue | Buckets créés par l'AWS CLI (`terraform_data`), configurations gérées par Terraform | Le lab impose des restrictions invisibles dans la documentation : tester tôt |
+| Le front captait `/auth` dans le groupe d'ALB | Annotation `group.order` (Keycloak avant le front) | L'ordre des règles d'un ALB partagé doit être explicite |
+| Utilisateurs importés sans le rôle par défaut : console du compte en 401 | `default-roles-collector` ajouté dans le realm | Un import JSON ne donne pas les rôles par défaut |
+| Opérateur Keycloak en échec faute de CRD ; opérateur RabbitMQ dépendant de cert-manager | Installation complète des CRD ; cert-manager ajouté | Lire les prérequis de chaque opérateur |
+| Grafana et ses sidecars tués par manque de mémoire ; job d'import non planifiable | Limites relevées d'après `kubectl top` | Dimensionner sur mesure, pas avec les valeurs par défaut |
+| Image avec `USER node` non numérique refusée par `runAsNonRoot` | `runAsUser: 1000` dans le déploiement | À appliquer à tous les services |
 
-## 7. Limites identifiées
+## 8. Décisions par technologie
 
-- **Certificat auto-signé** : avertissement dans le navigateur, à accepter manuellement. Cible : nom de domaine et certificat ACM de confiance.
-- **Droits du nœud** : le contrôleur et tous les pods héritent des droits du LabRole, sans moindre privilège. Cible : un rôle IAM par composant (Pod Identity ou IRSA).
-- **Nœuds en sous-réseaux publics, sans NAT Gateway, RDS sans Multi-AZ** : choix de coût du lab.
-- **ALB hors Terraform** : créé par un Ingress, il doit être supprimé par `session-end.sh` avant `terraform destroy`, sinon le VPC ne peut pas être détruit.
-- **Mise à jour des secrets GitHub** à chaque session (OIDC GitHub → AWS impossible dans le lab).
-- Le correctif des buckets (PR #44) n'est pas encore fusionné dans `main` au moment de l'essai.
+| Besoin | Retenu | Écarté ou reporté | Justification |
+|---|---|---|---|
+| Infrastructure as Code | **Terraform**, ressources EKS natives avec LabRole | Module `terraform-aws-modules/eks`, eksctl | Ils créent des rôles IAM, interdits dans le lab. Recréation complète en 15 min |
+| Entrée HTTP(S) | **AWS Load Balancer Controller + ALB** | Ingress NGINX | Ingress NGINX est en fin de vie depuis mars 2026 ; l'ALB est managé et termine le TLS avec ACM |
+| Certificat | **Auto-signé importé dans ACM** (POC) | Certificat ACM validé par DNS | Pas de nom de domaine dans le POC ; le contexte sécurisé suffit à PKCE. Domaine et certificat de confiance = cible |
+| Identité | **Keycloak, opérateur officiel** | Amazon Cognito ; chart codecentric/keycloakx ; Bitnami | Rôles acheteur/vendeur/admin natifs, portabilité, ressources déclaratives versionnables ; Cognito reste une option managée en cible |
+| Messagerie | **RabbitMQ, Cluster Operator** | Amazon MQ, SNS + SQS | Routage par motifs (`article.*`), persistance démontrée, protocole AMQP portable. Amazon MQ = cible managée naturelle (même protocole) |
+| Observabilité | **kube-prometheus-stack** | CloudWatch Container Insights | Standard Kubernetes, ServiceMonitor déclaratif, dashboards versionnés ; pas de coût par métrique |
+| Installation des briques | **Opérateurs et charts officiels** | Charts et images Bitnami | Catalogue gratuit de Bitnami fortement réduit depuis 2025 ; versions officielles mieux maintenues |
+| Livraison | **CD vers ECR**, étiquette = SHA, Trivy bloquant, étiquettes immuables | Pousser l'image construite en PR | Une image de PR ne correspond pas au commit fusionné (squash) |
 
-## 8. Décision
+## 9. Limites
 
-- **Terraform** (`aws_eks_cluster`, `aws_eks_node_group` avec LabRole) : **adopté**. L'infrastructure complète se recrée en environ 15 minutes à chaque session.
-- **AWS Load Balancer Controller + ACM** : **adopté** pour l'entrée HTTPS du POC ; il fonctionne avec les droits du nœud et un certificat auto-signé. Ingress NGINX reste écarté (fin de vie).
-- **CD vers ECR (tag = SHA, Trivy bloquant)** : **adopté**.
-- Contexte sécurisé validé sur l'ALB (`isSecureContext` et SHA-256 WebCrypto) : PKCE est utilisable sans domaine. Reste à valider le parcours de connexion complet (S2-03).
+- **Sécurité imposée par le lab** : LabRole partagé par tous les pods (pas de moindre privilège), API EKS publique, nœuds en sous-réseaux publics sans NAT, pas de chiffrement KMS géré par le client, secrets GitHub temporaires au lieu d'OIDC. Ces écarts alimentent le plan de remédiation (C8).
+- **Disponibilité** : 1 instance de Keycloak et de RabbitMQ, RDS sans Multi-AZ, Prometheus sans volume persistant.
+- **Capacité** : la mémoire des 2 nœuds t3.medium est le facteur limitant (requests entre 63 % et 80 %). Pour le test de charge, prévoir de la marge ou des nœuds t3.large (autorisés par le lab).
+- **Alternatives managées** (Cognito, Amazon MQ, SNS/SQS, Container Insights) comparées sur critères, **non testées**.
+- Le producteur et le consommateur NestJS de RabbitMQ seront validés avec la fonctionnalité métier (S3-04).
+
+## 10. Version courte (pour la vidéo)
+
+> **Objectif** : vérifier, dans l'AWS Academy Learner Lab, que chaque brique du POC fonctionne malgré trois contraintes fortes : pas de rôle IAM, pas de nom de domaine, environnement détruit toutes les 4 heures.
+>
+> **Méthode** : une session = un cycle complet et reproductible : Terraform crée l'environnement, chaque brique est installée par son opérateur officiel, des mesures sont prises, puis tout est détruit. Tout est versionné dans le dépôt.
+>
+> **Résultats** :
+> - environnement complet recréé en **15 minutes** (EKS, RDS, ALB) ;
+> - **HTTPS sans domaine** grâce à un certificat auto-signé dans ACM : la connexion **PKCE** fonctionne ;
+> - **Keycloak** émet des jetons vérifiés par sa JWKS, PKCE imposé au front ;
+> - **RabbitMQ** : 1 000 messages sur 1 000, aucune perte même après l'arrêt du consommateur ou du broker, latence médiane **6,5 ms** ;
+> - **Prometheus et Grafana** : toutes les cibles collectées, p95 de **4,8 ms** ;
+> - images livrées par le CD **sans vulnérabilité**.
+>
+> **Difficultés** : une restriction cachée du lab sur S3, l'ordre des règles de l'ALB, les rôles par défaut de Keycloak, la mémoire des nœuds. Chacune a été corrigée et documentée.
+>
+> **Décision** : architecture adoptée (Terraform, ALB, Keycloak, RabbitMQ, Prometheus/Grafana). Les écarts imposés par le lab (LabRole partagé, pas de domaine, pas de NAT) deviennent le plan de remédiation vers la cible.
