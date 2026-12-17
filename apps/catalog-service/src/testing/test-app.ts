@@ -1,0 +1,87 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { configureApp, JWT_KEY_RESOLVER } from '@collector/nest-common';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { getDataSourceToken } from '@nestjs/typeorm';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey } from 'jose';
+import pg from 'pg';
+import type { DataSource } from 'typeorm';
+import { inject } from 'vitest';
+
+export const TEST_ISSUER = 'http://localhost:8080/realms/collector';
+
+export interface TestUser {
+  id: string;
+  username: string;
+  roles: string[];
+}
+
+export interface TestApp {
+  app: INestApplication;
+  dataSource: DataSource;
+  /** Jeton d'accès signé par la clé de test, au format Keycloak. */
+  tokenFor(user: TestUser): Promise<string>;
+  close(): Promise<void>;
+}
+
+export const newUser = (roles: string[], username = 'test-user'): TestUser => ({ id: randomUUID(), username, roles });
+
+/**
+ * Application catalog-service complète sur une base PostgreSQL neuve (migrations appliquées au démarrage).
+ * Seule la récupération des clés publiques de Keycloak (JWKS) est remplacée par une clé locale.
+ */
+export async function createTestApp(): Promise<TestApp> {
+  const server = inject('testDatabaseServer');
+  const database = `catalog_test_${randomBytes(6).toString('hex')}`;
+  const admin = new pg.Client({ ...server, database: 'postgres' });
+  await admin.connect();
+  await admin.query(`CREATE DATABASE ${database}`);
+  await admin.end();
+
+  // ConfigModule lit process.env à l'import d'AppModule : variables posées avant l'import dynamique.
+  Object.assign(process.env, {
+    DB_HOST: server.host,
+    DB_PORT: String(server.port),
+    DB_USER: server.user,
+    DB_PASSWORD: server.password,
+    DB_NAME: database,
+    DB_SSL_MODE: 'disable',
+    OIDC_ISSUER: TEST_ISSUER,
+    S3_ENDPOINT: 'http://localhost:9000',
+    S3_ACCESS_KEY: 'test',
+    S3_SECRET_KEY: 'test-secret',
+  });
+  const { AppModule } = await import('../app.module.js');
+
+  const { privateKey, publicKey } = await generateKeyPair('RS256');
+  const jwk = { ...(await exportJWK(publicKey)), kid: 'test-key', alg: 'RS256', use: 'sig' };
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(JWT_KEY_RESOLVER)
+    .useValue(createLocalJWKSet({ keys: [jwk] }))
+    .compile();
+  const app = moduleRef.createNestApplication({ logger: ['error'] });
+  configureApp(app, { apiPrefix: 'api/catalog' });
+  await app.init();
+
+  const sign = (user: TestUser, key: CryptoKey) =>
+    new SignJWT({ preferred_username: user.username, realm_access: { roles: user.roles } })
+      .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
+      .setSubject(user.id)
+      .setIssuer(TEST_ISSUER)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(key);
+
+  return {
+    app,
+    dataSource: app.get<DataSource>(getDataSourceToken()),
+    tokenFor: (user) => sign(user, privateKey),
+    close: async () => {
+      await app.close();
+      const cleanup = new pg.Client({ ...server, database: 'postgres' });
+      await cleanup.connect();
+      await cleanup.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+      await cleanup.end();
+    },
+  };
+}
