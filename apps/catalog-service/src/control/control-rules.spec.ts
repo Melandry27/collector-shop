@@ -42,6 +42,19 @@ describe('détection des coordonnées (CONTACT_INFO_IN_DESCRIPTION)', () => {
   });
 });
 
+describe('résistance aux descriptions piégées (ReDoS)', () => {
+  it.each([
+    ['caractères autorisés avant l’arobase', '%'.repeat(5000)],
+    ['arobase suivie d’un domaine sans fin', `a@${'b'.repeat(4990)}`],
+    ['chiffres sans fin', '1'.repeat(5000)],
+    ['signes plus et chiffres', '+1'.repeat(2500)],
+  ])('reste rapide : %s', (_case, text) => {
+    const start = performance.now();
+    containsContactInfo(text);
+    expect(performance.now() - start).toBeLessThan(50);
+  });
+});
+
 describe('validité d’une photo stockée', () => {
   it.each([
     ['absente du bucket', null, false],

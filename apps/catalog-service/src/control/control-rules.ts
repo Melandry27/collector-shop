@@ -16,8 +16,10 @@ export const CONTROL_RULES = {
 /**
  * Adresse e-mail, y compris avec espaces autour de l'arobase (« jean @ mail.fr »).
  * Les formes écrites en toutes lettres (« arobase ») ne sont pas détectées : limite documentée du POC.
+ * Répétitions bornées (longueurs maximales de la RFC 5321) : le temps d'évaluation reste linéaire,
+ * même sur une description piégée (ReDoS, alerte CodeQL js/polynomial-redos).
  */
-const EMAIL = /[\p{L}\p{N}._%+-]+\s?@\s?[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/u;
+const EMAIL = /[\p{L}\p{N}._%+-]{1,64}\s?@\s?[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,8}\.\p{L}{2,24}/u;
 
 /**
  * Numéros de téléphone :
@@ -29,7 +31,7 @@ const FRENCH_PHONE = /(?<![\d+])(?:(?:\+|00)33[\s.-]?\(?0?\)?[\s.-]?|0)[1-9](?:[
 const INTERNATIONAL_PHONE = /(?<!\d)\+(?:[\s.-]?\d){8,15}(?!\d)/;
 
 export function containsContactInfo(text: string): boolean {
-  return EMAIL.test(text) || FRENCH_PHONE.test(text) || INTERNATIONAL_PHONE.test(text);
+  return (text.includes('@') && EMAIL.test(text)) || FRENCH_PHONE.test(text) || INTERNATIONAL_PHONE.test(text);
 }
 
 /** Photo présente dans le bucket, d'un type accepté et de 5 Mo au plus. */
