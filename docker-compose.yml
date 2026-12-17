@@ -88,6 +88,24 @@ services:
     build:
       context: .
       dockerfile: apps/catalog-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_NAME: ${POSTGRES_DB}
+      # Émetteur tel que le voit le navigateur ; clés publiques lues par le réseau interne de compose.
+      OIDC_ISSUER: http://localhost:8080/realms/collector
+      OIDC_JWKS_URI: http://keycloak:8080/realms/collector/protocol/openid-connect/certs
+      # Les URL pré-signées pointent alors sur http://s3:9000, inaccessible au navigateur :
+      # pour tester l'envoi de photos, lancer le service avec npm run start:dev (S3_ENDPOINT=http://localhost:9000).
+      S3_ENDPOINT: http://s3:9000
+      S3_REGION: ${S3_REGION}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_BUCKET_PHOTOS: ${S3_BUCKET_PHOTOS}
     ports:
       - "3000:3000"
 

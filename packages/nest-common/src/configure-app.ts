@@ -1,4 +1,4 @@
-import { INestApplication, RequestMethod } from '@nestjs/common';
+import { INestApplication, RequestMethod, ValidationPipe } from '@nestjs/common';
 
 export interface HttpOptions {
   /**
@@ -16,6 +16,17 @@ export function configureApp(app: INestApplication, options: HttpOptions): void 
   app.setGlobalPrefix(options.apiPrefix, {
     exclude: TECHNICAL_ROUTES.map((path) => ({ path, method: RequestMethod.ALL })),
   });
+
+  // Validation des corps et paramètres par les DTO (class-validator) : 400 { message: [...] } si invalide.
+  // whitelist + forbidNonWhitelisted : un champ inattendu est refusé (pas d'affectation de masse).
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: { enableImplicitConversion: false },
+    }),
+  );
 
   // Ne pas annoncer le framework utilisé (en-tête X-Powered-By d'Express).
   const httpAdapter = app.getHttpAdapter().getInstance() as { disable?: (setting: string) => void };
