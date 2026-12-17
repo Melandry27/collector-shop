@@ -1,0 +1,4 @@
+# RabbitMQ Cluster Operator officiel v2.23.3 (image ghcr.io, pour éviter les limites de débit de Docker Hub), version épinglée.
+# Installation : kubectl apply -k infra/platform/rabbitmq   (namespace rabbitmq-system créé par le manifeste officiel)
+resources:
+  - https://github.com/rabbitmq/cluster-operator/releases/download/v2.23.3/cluster-operator-ghcr-io.yml

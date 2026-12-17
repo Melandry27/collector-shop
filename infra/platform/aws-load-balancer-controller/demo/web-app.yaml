@@ -1,0 +1,56 @@
+# Démonstration S2-02 : image web-app (ECR) derrière l'ALB. Variable : ${WEB_APP_IMAGE} (URI ECR:tag SHA).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-app
+  namespace: demo
+  labels: {app.kubernetes.io/name: web-app}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app.kubernetes.io/name: web-app}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: web-app}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web-app
+          image: ${WEB_APP_IMAGE}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            # Système de fichiers racine en lecture seule (Trivy KSV-0014). nginx n'écrit que
+            # dans /tmp (pid, fichiers temporaires) et dans conf.d (configuration générée au
+            # démarrage depuis /etc/nginx/templates) : deux volumes emptyDir.
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: nginx-conf, mountPath: /etc/nginx/conf.d}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        - {name: nginx-conf, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-app
+  namespace: demo
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: web-app}
+  ports:
+    - {name: http, port: 80, targetPort: http}

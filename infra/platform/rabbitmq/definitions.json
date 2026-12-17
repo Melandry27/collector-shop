@@ -1,0 +1,11 @@
+{
+  "exchanges": [
+    { "name": "collector.events", "vhost": "/", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {} }
+  ],
+  "queues": [
+    { "name": "notification.article-publie", "vhost": "/", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } }
+  ],
+  "bindings": [
+    { "source": "collector.events", "vhost": "/", "destination": "notification.article-publie", "destination_type": "queue", "routing_key": "article.publie", "arguments": {} }
+  ]
+}
