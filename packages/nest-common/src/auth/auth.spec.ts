@@ -1,11 +1,12 @@
 import 'reflect-metadata';
 import { Controller, Get, INestApplication } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from 'jose';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuthModule } from './auth.module.js';
-import { JWT_KEY_RESOLVER, Role } from './auth.constants.js';
+import { AUTH_OPTIONS, JWT_KEY_RESOLVER, Role } from './auth.constants.js';
 import { CurrentUser, Public, Roles } from './auth.decorators.js';
 import { extractBearerToken } from './auth.guard.js';
 import type { AuthenticatedUser } from './authenticated-user.js';
@@ -128,5 +129,26 @@ describe('extractBearerToken', () => {
     [undefined, undefined],
   ])('%s → %s', (header, expected) => {
     expect(extractBearerToken(header)).toBe(expected);
+  });
+});
+
+describe('AuthModule.forRootFromConfig', () => {
+  it('lit l’émetteur et la JWKS dans la configuration validée', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        ConfigModule.forRoot({
+          isGlobal: true,
+          ignoreEnvFile: true,
+          ignoreEnvVars: true,
+          load: [() => ({ OIDC_ISSUER: ISSUER, OIDC_JWKS_URI: 'http://keycloak:8080/realms/collector/certs' })],
+        }),
+        AuthModule.forRootFromConfig(),
+      ],
+    }).compile();
+    expect(moduleRef.get(AUTH_OPTIONS)).toEqual({
+      issuer: ISSUER,
+      jwksUri: 'http://keycloak:8080/realms/collector/certs',
+    });
+    await moduleRef.close();
   });
 });

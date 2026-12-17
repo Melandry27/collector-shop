@@ -1,5 +1,7 @@
 import { DynamicModule, InjectionToken, Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
+import type { BaseEnvironment } from '../environment.js';
 import { createRemoteJWKSet } from 'jose';
 import { AUTH_OPTIONS, JWT_KEY_RESOLVER } from './auth.constants.js';
 import { AuthGuard } from './auth.guard.js';
@@ -17,8 +19,21 @@ export interface AuthModuleAsyncOptions {
  * Enregistre un guard global : toute route est protégée sauf celles marquées @Public().
  * Les clés publiques sont lues dans la JWKS du realm et mises en cache par `jose`.
  */
+type OidcEnvironment = Pick<BaseEnvironment, 'OIDC_ISSUER' | 'OIDC_JWKS_URI'>;
+
 @Module({})
 export class AuthModule {
+  /** Configuration lue dans les variables validées de BaseEnvironment (OIDC_ISSUER, OIDC_JWKS_URI). */
+  static forRootFromConfig(): DynamicModule {
+    return AuthModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<OidcEnvironment, true>) => ({
+        issuer: config.get('OIDC_ISSUER', { infer: true }),
+        jwksUri: config.get('OIDC_JWKS_URI', { infer: true }),
+      }),
+    });
+  }
+
   static forRootAsync(options: AuthModuleAsyncOptions): DynamicModule {
     return {
       module: AuthModule,
