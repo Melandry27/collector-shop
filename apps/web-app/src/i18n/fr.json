@@ -2,12 +2,16 @@
   "nav": {
     "label": "Navigation principale",
     "skip": "Aller au contenu",
-    "home": "Accueil",
-    "seller": "Espace vendeur",
-    "buyer": "Espace acheteur",
-    "backHome": "Retour à l’accueil"
+    "backHome": "Retour au catalogue",
+    "catalog": "Catalogue",
+    "myArticles": "Mes articles",
+    "publish": "Publier un article",
+    "notifications": "Notifications",
+    "interests": "Mes centres d’intérêt"
   },
-  "language": { "label": "Langue" },
+  "language": {
+    "label": "Langue"
+  },
   "auth": {
     "login": "Se connecter",
     "logout": "Se déconnecter",
@@ -36,16 +40,141 @@
     "title": "Les objets de collection, de particulier à particulier",
     "intro": "Chaque annonce passe un contrôle automatique avant d’être mise en vente."
   },
-  "seller": {
-    "title": "Espace vendeur",
-    "intro": "Vous êtes connecté avec le rôle vendeur."
-  },
-  "buyer": {
-    "title": "Espace acheteur",
-    "intro": "Vous êtes connecté avec le rôle acheteur."
-  },
   "notFound": {
     "title": "Page introuvable",
     "body": "Cette adresse ne correspond à aucune page de Collector.shop."
+  },
+  "errors": {
+    "retry": "Réessayer",
+    "loadTitle": "Le chargement a échoué",
+    "loadBody": "Vérifiez votre connexion puis réessayez.",
+    "sessionTitle": "Votre session a expiré",
+    "sessionBody": "Votre session a expiré. Reconnectez-vous pour continuer.",
+    "forbiddenBody": "Votre compte n’a pas le rôle nécessaire pour cette action."
+  },
+  "photo": {
+    "unavailable": "Photo indisponible"
+  },
+  "status": {
+    "PUBLISHED": "Publié",
+    "REFUSED": "Refusé",
+    "MANUAL_REVIEW": "En revue"
+  },
+  "reasons": {
+    "MISSING_PHOTO": "Une photo est manquante ou illisible.",
+    "CONTACT_INFO_IN_DESCRIPTION": "La description contient une adresse e-mail ou un numéro de téléphone.",
+    "ABNORMAL_PRICE": "Le prix doit être supérieur à 0 € et ne pas dépasser 10 000 €.",
+    "PRICE_ABOVE_CATEGORY_MEDIAN": "Le prix dépasse dix fois le prix médian de la catégorie."
+  },
+  "catalog": {
+    "category": "Catégorie",
+    "allCategories": "Toutes les catégories",
+    "loading": "Chargement du catalogue…",
+    "emptyTitle": "Aucun article en vente",
+    "emptyAll": "Les articles publiés apparaîtront ici.",
+    "emptyCategory": "Aucun article en vente dans cette catégorie pour le moment.",
+    "showAll": "Voir tout le catalogue",
+    "count_one": "{{count}} article en vente",
+    "count_other": "{{count}} articles en vente",
+    "freeShipping": "Port offert",
+    "shipping": "+ {{price}} de port",
+    "pagination": "Pages du catalogue",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "page": "Page {{page}} sur {{pages}}"
+  },
+  "detail": {
+    "loading": "Chargement de l’article…",
+    "goneTitle": "Cet article n’est plus en vente",
+    "goneBody": "Il a été retiré, ou il n’a jamais été publié.",
+    "back": "Retour au catalogue",
+    "photoAlt": "{{title}}, photo {{n}}",
+    "showPhoto": "Afficher la photo {{n}}",
+    "shipping": "Frais de port",
+    "total": "Total",
+    "description": "Description"
+  },
+  "myArticles": {
+    "title": "Mes articles",
+    "loading": "Chargement de vos articles…",
+    "emptyTitle": "Vous n’avez encore rien mis en vente",
+    "emptyBody": "Publiez un premier article : son statut s’affichera ici."
+  },
+  "notifications": {
+    "title": "Notifications",
+    "loading": "Chargement de vos notifications…",
+    "emptyTitle": "Aucune notification",
+    "emptyBody": "Choisissez vos centres d’intérêt pour être prévenu des nouveaux articles.",
+    "new": "Nouveau",
+    "markRead": "Marquer comme lue",
+    "markFailed": "La notification n’a pas pu être marquée comme lue. Réessayez."
+  },
+  "interests": {
+    "title": "Mes centres d’intérêt",
+    "intro": "Vous serez prévenu quand un article est publié dans une catégorie cochée.",
+    "loading": "Chargement de vos préférences…",
+    "legend": "Catégories suivies",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "saved": "Vos centres d’intérêt sont enregistrés.",
+    "saveFailed": "L’enregistrement a échoué. Votre sélection est conservée, réessayez."
+  },
+  "publish": {
+    "title": "Publier un article",
+    "intro": "Votre annonce est contrôlée automatiquement avant d’être mise en vente.",
+    "photos": "Photos",
+    "photosHint": "1 à 5 photos, JPEG, PNG ou WebP, 5 Mo au plus chacune.",
+    "name": "Titre",
+    "description": "Description",
+    "chooseCategory": "Choisir une catégorie",
+    "price": "Prix (€)",
+    "shipping": "Frais de port (€)",
+    "submit": "Soumettre l’annonce",
+    "sending": "Contrôle en cours…",
+    "waitingPhotos": "Envoi des photos en cours…",
+    "preview": "Aperçu de {{name}}",
+    "uploading": "Envoi de {{name}}",
+    "uploaded": "Envoyée",
+    "remove": "Retirer",
+    "removePhoto": "Retirer {{name}}",
+    "retryPhoto": "Réessayer l’envoi de {{name}}",
+    "uploadFailed": {
+      "session": "Session expirée. Reconnectez-vous.",
+      "forbidden": "Votre compte ne peut pas envoyer de photos.",
+      "rejected": "Photo refusée par le serveur.",
+      "network": "L’envoi a échoué."
+    },
+    "rejected": {
+      "type": "{{name}} : format non accepté. Choisissez un fichier JPEG, PNG ou WebP.",
+      "size": "{{name}} : fichier de plus de 5 Mo. Choisissez une photo plus légère.",
+      "count": "{{name}} : 5 photos au plus par article."
+    },
+    "errors": {
+      "photosRequired": "Ajoutez au moins une photo.",
+      "photosFailed": "Une photo n’a pas été envoyée. Réessayez ou retirez-la.",
+      "title": "Indiquez un titre.",
+      "category": "Choisissez une catégorie.",
+      "description": "Décrivez l’objet.",
+      "price": "Indiquez un prix en euros, par exemple 45 ou 45,50.",
+      "shipping": "Indiquez les frais de port en euros (0 si le port est offert).",
+      "network": "L’annonce n’a pas pu être envoyée. Votre saisie est conservée, réessayez."
+    },
+    "outcome": {
+      "fix": "Corriger et soumettre à nouveau",
+      "view": "Voir l’annonce",
+      "PUBLISHED": {
+        "title": "Votre article est en vente",
+        "body": "Il a passé le contrôle automatique et il est visible dans le catalogue."
+      },
+      "REFUSED": {
+        "title": "Votre article a été refusé",
+        "body": "Le contrôle automatique a relevé ce qui suit :"
+      },
+      "MANUAL_REVIEW": {
+        "title": "Votre article est en revue",
+        "body": "Une personne doit le vérifier avant sa mise en vente. Vous n’avez rien à faire pour l’instant."
+      }
+    },
+    "choosePhotos": "Choisir des photos"
   }
 }

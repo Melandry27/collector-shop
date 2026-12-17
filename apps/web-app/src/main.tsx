@@ -7,6 +7,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App';
+import { ApiProvider } from './api/ApiProvider';
 import { AuthProvider } from './auth/AuthProvider';
 import { createUserManager } from './auth/oidc';
 import { loadConfig } from './config';
@@ -16,14 +17,26 @@ if (!root) {
   throw new Error("Élément #root introuvable dans index.html");
 }
 
-const manager = createUserManager(loadConfig());
+const config = loadConfig();
+const manager = createUserManager(config);
 
-createRoot(root).render(
-  <StrictMode>
-    <AuthProvider manager={manager}>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </AuthProvider>
-  </StrictMode>,
-);
+async function start(element: HTMLElement) {
+  // API simulées, en développement seulement (npm run dev:mock) : exclues du build de production.
+  if (import.meta.env.DEV && import.meta.env.MODE === 'mock') {
+    const { worker } = await import('./mocks/browser');
+    await worker.start({ onUnhandledFrame: 'bypass', quiet: true });
+  }
+  createRoot(element).render(
+    <StrictMode>
+      <AuthProvider manager={manager}>
+        <ApiProvider config={config}>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        </ApiProvider>
+      </AuthProvider>
+    </StrictMode>,
+  );
+}
+
+void start(root);
