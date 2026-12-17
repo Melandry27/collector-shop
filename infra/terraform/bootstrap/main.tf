@@ -10,22 +10,40 @@ locals {
   account_id   = data.aws_caller_identity.current.account_id
   state_bucket = "${var.project}-tfstate-${local.account_id}"
   photo_bucket = "${var.project}-photos-${local.account_id}"
+
+  buckets = {
+    tfstate = local.state_bucket
+    photos  = local.photo_bucket
+  }
 }
 
 # ---------------------------------------------------------------------------
 # State Terraform
 # ---------------------------------------------------------------------------
 
-resource "aws_s3_bucket" "tfstate" {
-  bucket = local.state_bucket
+# Création des buckets hors de la ressource aws_s3_bucket : après chaque création ou
+# lecture, le provider AWS appelle s3:GetBucketObjectLockConfiguration, que la SCP du
+# Learner Lab refuse explicitement (AccessDenied, constaté le 15/12/2026). Le bucket est
+# donc créé par l'AWS CLI (idempotent : rien n'est fait s'il existe déjà) et toutes ses
+# configurations restent gérées par Terraform avec les ressources aws_s3_bucket_*.
+# Cible (compte AWS complet) : revenir à aws_s3_bucket.
+resource "terraform_data" "bucket" {
+  for_each = local.buckets
+
+  input = each.value
+
+  provisioner "local-exec" {
+    command = "aws s3api head-bucket --bucket ${each.value} 2>/dev/null || aws s3api create-bucket --bucket ${each.value} --region ${var.region}"
+  }
 
   lifecycle {
+    # Le bucket du state ne doit jamais être supprimé par Terraform.
     prevent_destroy = true
   }
 }
 
 resource "aws_s3_bucket_versioning" "tfstate" {
-  bucket = aws_s3_bucket.tfstate.id
+  bucket = terraform_data.bucket["tfstate"].output
 
   versioning_configuration {
     status = "Enabled"
@@ -33,7 +51,7 @@ resource "aws_s3_bucket_versioning" "tfstate" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "tfstate" {
-  bucket = aws_s3_bucket.tfstate.id
+  bucket = terraform_data.bucket["tfstate"].output
 
   rule {
     apply_server_side_encryption_by_default {
@@ -43,7 +61,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "tfstate" {
 }
 
 resource "aws_s3_bucket_public_access_block" "tfstate" {
-  bucket                  = aws_s3_bucket.tfstate.id
+  bucket                  = terraform_data.bucket["tfstate"].output
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -51,7 +69,7 @@ resource "aws_s3_bucket_public_access_block" "tfstate" {
 }
 
 resource "aws_s3_bucket_ownership_controls" "tfstate" {
-  bucket = aws_s3_bucket.tfstate.id
+  bucket = terraform_data.bucket["tfstate"].output
 
   rule {
     object_ownership = "BucketOwnerEnforced"
@@ -59,7 +77,7 @@ resource "aws_s3_bucket_ownership_controls" "tfstate" {
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "tfstate" {
-  bucket = aws_s3_bucket.tfstate.id
+  bucket = terraform_data.bucket["tfstate"].output
 
   rule {
     id     = "expire-old-state-versions"
@@ -74,7 +92,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "tfstate" {
 }
 
 resource "aws_s3_bucket_policy" "tfstate" {
-  bucket = aws_s3_bucket.tfstate.id
+  bucket = terraform_data.bucket["tfstate"].output
   policy = data.aws_iam_policy_document.deny_insecure_transport["tfstate"].json
 
   depends_on = [aws_s3_bucket_public_access_block.tfstate]
@@ -137,12 +155,8 @@ resource "aws_ecr_lifecycle_policy" "app" {
 # Photos d'articles (ADR-0005)
 # ---------------------------------------------------------------------------
 
-resource "aws_s3_bucket" "photos" {
-  bucket = local.photo_bucket
-}
-
 resource "aws_s3_bucket_server_side_encryption_configuration" "photos" {
-  bucket = aws_s3_bucket.photos.id
+  bucket = terraform_data.bucket["photos"].output
 
   rule {
     apply_server_side_encryption_by_default {
@@ -152,7 +166,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "photos" {
 }
 
 resource "aws_s3_bucket_public_access_block" "photos" {
-  bucket                  = aws_s3_bucket.photos.id
+  bucket                  = terraform_data.bucket["photos"].output
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -160,7 +174,7 @@ resource "aws_s3_bucket_public_access_block" "photos" {
 }
 
 resource "aws_s3_bucket_ownership_controls" "photos" {
-  bucket = aws_s3_bucket.photos.id
+  bucket = terraform_data.bucket["photos"].output
 
   rule {
     object_ownership = "BucketOwnerEnforced"
@@ -168,7 +182,7 @@ resource "aws_s3_bucket_ownership_controls" "photos" {
 }
 
 resource "aws_s3_bucket_cors_configuration" "photos" {
-  bucket = aws_s3_bucket.photos.id
+  bucket = terraform_data.bucket["photos"].output
 
   cors_rule {
     allowed_methods = ["PUT", "GET"]
@@ -180,7 +194,7 @@ resource "aws_s3_bucket_cors_configuration" "photos" {
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "photos" {
-  bucket = aws_s3_bucket.photos.id
+  bucket = terraform_data.bucket["photos"].output
 
   # catalog-service signe l'envoi avec l'étiquette status=pending et la retire quand
   # la photo est rattachée à un article : les envois abandonnés disparaissent seuls.
@@ -213,7 +227,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "photos" {
 }
 
 resource "aws_s3_bucket_policy" "photos" {
-  bucket = aws_s3_bucket.photos.id
+  bucket = terraform_data.bucket["photos"].output
   policy = data.aws_iam_policy_document.deny_insecure_transport["photos"].json
 
   depends_on = [aws_s3_bucket_public_access_block.photos]
@@ -225,8 +239,8 @@ resource "aws_s3_bucket_policy" "photos" {
 
 data "aws_iam_policy_document" "deny_insecure_transport" {
   for_each = {
-    tfstate = aws_s3_bucket.tfstate.arn
-    photos  = aws_s3_bucket.photos.arn
+    tfstate = "arn:aws:s3:::${terraform_data.bucket["tfstate"].output}"
+    photos  = "arn:aws:s3:::${terraform_data.bucket["photos"].output}"
   }
 
   statement {
