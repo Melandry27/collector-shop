@@ -5,11 +5,13 @@ import { Article } from '../articles/article.entity.js';
 import { PriceHistory } from '../articles/price-history.entity.js';
 import { Category } from '../categories/category.entity.js';
 import type { EnvironmentVariables } from '../config/environment.js';
+import { OutboxEvent } from '../outbox/outbox-event.entity.js';
 import { Shop } from '../shops/shop.entity.js';
 import { InitialSchema1766000000000 } from './migrations/1766000000000-initial-schema.js';
+import { Outbox1766100000000 } from './migrations/1766100000000-outbox.js';
 
-export const ENTITIES = [Category, Shop, Article, ArticlePhoto, PriceHistory];
-export const MIGRATIONS = [InitialSchema1766000000000];
+export const ENTITIES = [Category, Shop, Article, ArticlePhoto, PriceHistory, OutboxEvent];
+export const MIGRATIONS = [InitialSchema1766000000000, Outbox1766100000000];
 
 export const DATABASE_SETTING_KEYS = [
   'DB_HOST',

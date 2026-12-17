@@ -29,6 +29,8 @@ export class MetricsModule {
 
     return {
       module: MetricsModule,
+      // Global : les modules métier injectent METRICS_REGISTRY pour y déclarer leurs propres métriques.
+      global: true,
       controllers: [MetricsController],
       providers: [
         { provide: METRICS_REGISTRY, useValue: registry },

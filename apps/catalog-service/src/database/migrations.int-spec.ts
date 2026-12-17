@@ -20,7 +20,7 @@ describe('migrations du catalogue', () => {
   };
 
   it('sont appliquées au démarrage et ne laissent aucun écart avec les entités', async () => {
-    expect(await tables()).toEqual(['article', 'article_photo', 'category', 'price_history', 'shop']);
+    expect(await tables()).toEqual(['article', 'article_photo', 'category', 'outbox_event', 'price_history', 'shop']);
     // Requêtes que `synchronize` exécuterait : aucune, le schéma des migrations correspond aux entités.
     const pending = await testApp.dataSource.driver.createSchemaBuilder().log();
     expect(pending.upQueries.map((query) => query.query)).toEqual([]);
@@ -28,8 +28,9 @@ describe('migrations du catalogue', () => {
 
   it('sont réversibles', async () => {
     await testApp.dataSource.undoLastMigration();
+    await testApp.dataSource.undoLastMigration();
     expect(await tables()).toEqual([]);
     await testApp.dataSource.runMigrations();
-    expect(await tables()).toHaveLength(5);
+    expect(await tables()).toHaveLength(6);
   });
 });

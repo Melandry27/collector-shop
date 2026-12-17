@@ -21,8 +21,9 @@ Préfixe `/api/catalog` ; contrat OpenAPI servi par le service sur `/api/catalog
 | `POST /photos/upload-urls` | vendeur | URL pré-signée d'envoi direct vers S3 : JPEG, PNG ou WebP de 5 Mo au plus, type et taille signés ; 400 hors règles |
 | `POST /articles` | vendeur | Soumission d'un article (0 à 5 photos de ce vendeur) ; 201 `{ id, status, reasons }` |
 | `GET /me/articles` | vendeur | Articles du vendeur connecté, avec statut et motifs |
-| Événements émis | — | `article.publie`, `article.refuse` (S3-03, S3-04) |
-| Données | — | PostgreSQL : `category`, `shop`, `article`, `article_photo`, `price_history` (migrations TypeORM) |
+| Événements émis | — | `article.publie` (article publié), `article.refuse` (motifs) : écrits dans la table `outbox_event` dans la transaction de l'article, publiés sur RabbitMQ par le relais (S3-04) |
+| Données | — | PostgreSQL : `category`, `shop`, `article`, `article_photo`, `price_history`, `outbox_event` (migrations TypeORM) |
+| Métriques métier | public | `catalog_article_control_total{status}`, `catalog_article_control_reasons_total{reason}` sur `/metrics` |
 | Observabilité | public | `/health` (readiness, PostgreSQL compris), `/health/live`, `/metrics` |
 
 Erreurs : 400 `{ message: [...] }` (requête invalide, champ inattendu, catégorie inconnue, photo d'un autre vendeur ou déjà utilisée), 401 (jeton absent ou invalide), 403 (rôle insuffisant), 404.
@@ -65,4 +66,16 @@ Variables d'environnement validées au démarrage (`src/config/environment.ts`) 
 
 - S2-07 : squelette NestJS 12 (ESM), sondes, métriques.
 - S3-01 : authentification par jeton Keycloak (`@collector/nest-common`).
-- S3-02 : modèle de données, migrations, URL pré-signées, API de publication et catalogue public. Les articles restent en `PENDING_REVIEW` jusqu'au contrôle automatique (S3-03).
+- S3-02 : modèle de données, migrations, URL pré-signées, API de publication et catalogue public.
+- S3-03 : contrôle automatique à la soumission (`src/control/control-rules.ts`, seuils dans `CONTROL_RULES`) et outbox des événements.
+
+## Contrôle automatique
+
+Règles de `docs/backlog/user-stories.md`, section 2, appliquées de façon synchrone à `POST /articles` :
+
+1. Les photos sont lues dans S3 (HeadObject) **avant** la transaction : aucun appel réseau pendant qu'elle est ouverte.
+2. Règles de refus, toutes évaluées (les motifs se cumulent) : `MISSING_PHOTO` (aucune photo, objet absent, type ou taille hors règles), `CONTACT_INFO_IN_DESCRIPTION` (e-mail, numéro français ou international), `ABNORMAL_PRICE` (hors 1 à 1 000 000 centimes).
+3. Sans refus : `MANUAL_REVIEW` si le prix dépasse strictement 10 fois la médiane des articles publiés de la catégorie, à partir de 5 articles publiés.
+4. Dans une seule transaction : article avec sa décision, photos, historique de prix et événement de l'outbox (`article.publie` ou `article.refuse` ; aucun en revue manuelle). Si l'événement ne peut pas être écrit, rien n'est enregistré.
+
+Limite connue : les coordonnées écrites en toutes lettres (« arobase », « zéro six ») ne sont pas détectées (V2).
