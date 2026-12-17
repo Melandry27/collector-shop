@@ -5,7 +5,7 @@ output "account_id" {
 
 output "state_bucket" {
   description = "Bucket du state de environments/dev (à passer à terraform init -backend-config=bucket=...)."
-  value       = aws_s3_bucket.tfstate.bucket
+  value       = terraform_data.bucket["tfstate"].output
 }
 
 output "ecr_repository_urls" {
@@ -20,5 +20,5 @@ output "ecr_registry" {
 
 output "photo_bucket" {
   description = "Bucket privé des photos d'articles (ADR-0005)."
-  value       = aws_s3_bucket.photos.bucket
+  value       = terraform_data.bucket["photos"].output
 }
