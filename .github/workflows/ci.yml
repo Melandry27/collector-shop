@@ -94,7 +94,7 @@ jobs:
           fi
       - name: Analyse SonarCloud et quality gate
         # Action tierce de sécurité : épinglée par SHA de commit (v8.5.1).
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
