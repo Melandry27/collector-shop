@@ -110,8 +110,51 @@ Trois règles de gouvernance complètent le dispositif :
 
 ## 4. Relevés
 
-À remplir à chaque fin de sprint à partir des rapports de la CI. Aucune mesure n'existe à ce jour : le code applicatif sera ajouté en S2-07 et l'analyse SonarCloud en S2-08.
-
-| Date | Sprint | IQ1 couverture domaine | IQ2 note / ratio de dette | IQ3 vulnérabilités C+H ouvertes | IQ4 p95 / erreurs | Commentaire |
+| Date | Sprint | IQ1 couverture du domaine | IQ2 maintenabilité | IQ3 vulnérabilités critiques ou hautes | IQ4 p95 et erreurs | Commentaire |
 |---|---|---|---|---|---|---|
-| | | | | | | |
+| 14/12/2026 | S2 | Pas encore de code métier | Pas encore d'analyse | **49** dans les images, corrigées le jour même | Pas de mesure | Trivy bloque les images : npm retiré, paquets Alpine mis à jour |
+| 15/12/2026 | S2 | 77,1 % (tout le code, SonarCloud) | Quality gate passée, 0 problème, duplication 4,8 % | 0 | p95 ≈ 4,8 ms sur les sondes, sans charge | Premier relevé SonarCloud. Mesure IQ4 non représentative |
+| 26/12/2026 | S3 | **100 % des lignes, 98 % des branches** | Quality gate passée sur `main` et sur chaque PR | **0** | **À mesurer sur EKS** | Voir l'analyse ci-dessous |
+
+**Périmètre d'IQ1 le 26/12** (Vitest, tests unitaires et d'intégration) : règles du contrôle automatique et des photos, construction des événements, analyse et consommation de `article.publie`. Soit 65 lignes sur 65 et 64 branches sur 65.
+
+## 5. Analyse au 26/12/2026
+
+### Écart aux seuils
+
+| Indicateur | Mesure | Cible | Bloquant | Écart | Action corrective |
+|---|---|---|---|---|---|
+| IQ1 | 100 % des lignes, 98 % des branches | ≥ 85 % | < 80 % (nouveau code) | Aucun | Garder la règle : un bug corrigé = un test |
+| IQ2 | Quality gate passée | Note A, duplication ≤ 3 % | Note < A, duplication > 3 % (nouveau code) | Duplication globale au-dessus de la cible au relevé du 15/12 (4,8 %) | Relever la valeur globale sur SonarCloud ; factoriser les configurations de test (ci-dessous) |
+| IQ3 | 0 | 0 | ≥ 1 | Aucun | 1 alerte **faible** suivie : `minimatch`, dépendance de développement |
+| IQ4 | Scripts prêts, essayés en local | p95 ≤ 300 ms, erreurs < 0,1 % | p95 > 800 ms ou erreurs ≥ 1 % | **Non mesuré sur EKS** | `./scripts/load-test.sh` à la prochaine session |
+
+Couverture de chaque composant (lignes / branches) : catalog-service 99 % / 90 %, notification-service 100 % / 95 %, nest-common 97 % / 75 %.
+
+### Ce que les indicateurs ont déjà évité
+
+| Fait | Indicateur | Effet |
+|---|---|---|
+| 14/12 : 49 CVE dans les images | IQ3 | Aucune image vulnérable n'est arrivée dans ECR |
+| 17/12 : quality gate refusée à 3,7 % de duplication sur la PR #50 | IQ2 | Configuration de l'authentification factorisée dans `AuthModule.forRootFromConfig` au lieu d'être copiée dans chaque service |
+| 17/12 : alerte CodeQL (ReDoS) sur la détection d'e-mails | IQ3 | Expression bornée et test de temps d'exécution, avant fusion |
+| 26/12 : alerte ZAP de niveau moyen | IQ3 | Content-Security-Policy ajoutée au front |
+
+### Dette technique identifiée
+
+Du plus au moins prioritaire. Efforts estimés.
+
+| Dette | Conséquence | Remboursement | Effort |
+|---|---|---|---|
+| Aucune alerte sur les métriques | Une panne n'est vue que si quelqu'un regarde Grafana | Alertmanager, alertes sur 5xx, p95 et outbox (action A10 du [plan de remédiation](../remediation/README.md)) | 4 j avec les journaux |
+| Aucun écran de modération pour les articles en revue manuelle | Un article `MANUAL_REVIEW` reste bloqué | Écran et route réservés au rôle `admin` | 3 j |
+| Branches peu testées dans `nest-common` (75 %) | Cas d'erreur de RabbitMQ et de configuration mal couverts, dans un paquet utilisé par tous les services | Tests des reconnexions et des options invalides | 1 j |
+| Préparation des tests d'intégration semblable dans les deux services | Duplication, corrections à faire deux fois | Outils de test communs dans un paquet partagé | 1 j |
+| Versions majeures reportées jusqu'au rendu (TypeScript 7, ESLint 10, Node 26) | Écart qui se creuse, correctifs à venir manqués | Mise à jour juste après le rendu, une PR par version | 2 j |
+| Migrations lancées au démarrage de chaque pod | Deux pods peuvent migrer en même temps ; le second échoue puis réessaie | Job Helm avant le déploiement (`DB_MIGRATIONS=skip`, déjà pris en charge) | 0,5 j |
+
+### Axes d'amélioration
+
+1. **Mesurer IQ4 sur EKS**, puis figer le profil de charge comme référence.
+2. **Rendre la disponibilité mesurable** : sans alerte ni conservation des métriques, IQ4 ne dit rien entre deux tests de charge.
+3. **Consacrer 10 % de la capacité du sprint suivant** à la dette ci-dessus (règle de la fiche IQ2), en commençant par les alertes.
