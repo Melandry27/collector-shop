@@ -8,6 +8,7 @@ Ce dossier est la source unique pour préparer la vidéo, sur n'importe quel pos
 |---|---|---|
 | [avancement.md](avancement.md) | Carte de l'avancement par critère, inventaire de ce qui est fait avec ses preuves, planning jusqu'au rendu | À chaque fin de session ou de carte |
 | [storyboard.md](storyboard.md) | Les 8 chapitres : durée, critères visés, message clé, trame de la voix off, visuels | Brouillon, script final en S4-07 |
+| [script.md](script.md) | Voix off écrite, plan par plan, avec la correspondance passage → critère | Version 1 ; à compléter avec les mesures AWS |
 | [plans-a-filmer.md](plans-a-filmer.md) | Liste des plans à capturer, session par session, et règles de capture | Avant chaque session AWS |
 | [guide-style.md](guide-style.md) | Identité visuelle de Collector.shop : palette, typographies, ambiance, règles pour l'IA | Stable |
 | [prompts-gemini.md](prompts-gemini.md) | Prompts prêts à l'emploi pour Gemini (images Nano Banana Pro, clips Veo, musique) | Au fil de la production |
