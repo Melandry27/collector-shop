@@ -57,6 +57,23 @@ describe('configureApp', () => {
     await request(app.getHttpServer()).get('/health').expect(200, 'ok');
   });
 
+  it('pose les en-têtes de sécurité, y compris sur une erreur', async () => {
+    for (const path of ['/api/test', '/inconnu']) {
+      const response = await request(app.getHttpServer()).get(path);
+      expect(response.headers).toMatchObject({
+        'x-content-type-options': 'nosniff',
+        'x-frame-options': 'DENY',
+        'referrer-policy': 'no-referrer',
+      });
+      expect(response.headers).not.toHaveProperty('cache-control');
+    }
+  });
+
+  it('interdit la mise en cache des réponses propres à un utilisateur', async () => {
+    const response = await request(app.getHttpServer()).get('/api/test').set('Authorization', 'Bearer jeton');
+    expect(response.headers['cache-control']).toBe('no-store');
+  });
+
   it("n'annonce pas le framework dans les en-têtes", async () => {
     const res = await request(app.getHttpServer()).get('/api/test');
     expect(res.headers['x-powered-by']).toBeUndefined();
