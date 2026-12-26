@@ -1,11 +1,19 @@
 # API du catalogue. Passés au déploiement (scripts/deploy-apps.sh) : OIDC_ISSUER (nom DNS de l'ALB,
 # qui change à chaque session) et S3_BUCKET_PHOTOS (suffixé par le compte AWS).
 containerPort: 3000
+# Composant le plus sollicité (catalogue public) : c'est lui que vise le test de charge (S4-01).
+resources:
+  requests: {cpu: 100m, memory: 128Mi}
+  limits: {memory: 256Mi}
+autoscaling:
+  # Plafond lié aux connexions de RDS db.t3.micro (calcul dans infra/helm/README.md).
+  maxReplicas: 6
 env:
   # Clés publiques lues par l'adresse interne : le certificat auto-signé de l'ALB n'est pas reconnu par les pods.
   OIDC_JWKS_URI: http://keycloak-service.keycloak.svc:8080/auth/realms/collector/protocol/openid-connect/certs
   DB_NAME: catalog
   DB_SSL_MODE: require
+  DB_POOL_MAX: "5"
   S3_REGION: us-east-1
 envFromSecrets: [rds, rabbitmq]
 ingress:

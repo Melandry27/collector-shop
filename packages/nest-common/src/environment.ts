@@ -78,6 +78,16 @@ export class BaseEnvironment {
   DB_SSL_CA_FILE?: string;
 
   /**
+   * Connexions PostgreSQL au plus par pod. À régler avec le nombre maximal de pods :
+   * RDS db.t3.micro accepte environ 80 connexions, tous services confondus.
+   */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  DB_POOL_MAX: number = 10;
+
+  /**
    * `run` : migrations appliquées au démarrage (local et POC) ;
    * `skip` : migrations lancées à part, par exemple par un Job Helm avant le déploiement.
    */

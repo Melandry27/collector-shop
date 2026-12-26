@@ -26,6 +26,12 @@ describe('options PostgreSQL', () => {
     expect(createPostgresOptions(validate({ DB_MIGRATIONS: 'skip' }), schema).migrationsRun).toBe(false);
   });
 
+  it('limite le nombre de connexions par pod', () => {
+    expect(createPostgresOptions(validate({}), schema).extra).toEqual({ max: 10 });
+    expect(createPostgresOptions(validate({ DB_POOL_MAX: '5' }), schema).extra).toEqual({ max: 5 });
+    expect(() => validate({ DB_POOL_MAX: '0' })).toThrow('Configuration invalide');
+  });
+
   it('chiffre sans vérifier le certificat en mode require (POC)', () => {
     expect(buildSslOptions({ DB_SSL_MODE: 'require' })).toEqual({ rejectUnauthorized: false });
   });

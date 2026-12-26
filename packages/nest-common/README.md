@@ -52,6 +52,7 @@ Une base par service sur la même instance RDS (`DB_NAME` : `catalog`, `notifica
 |---|---|---|
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | `localhost`, `5432`, `collector`, vide, selon le service | Connexion (sur EKS : secret synchronisé depuis Secrets Manager) |
 | `DB_SSL_MODE` | `disable` | `disable`, `require` (TLS sans vérification du certificat : POC sur RDS) ou `verify-full` (cible, avec `DB_SSL_CA_FILE`) |
+| `DB_POOL_MAX` | `10` | Connexions PostgreSQL au plus par pod |
 | `DB_MIGRATIONS` | `run` | `run` : au démarrage ; `skip` : lancées à part (Job Helm) |
 
 ## RabbitMQ : `RabbitMqModule.forRootFromConfig()` et `RabbitMqClient`
