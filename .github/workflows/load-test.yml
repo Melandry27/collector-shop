@@ -1,0 +1,63 @@
+# Test de charge k6 (S4-01, étape 17 de docs/process/ci-cd.md). Déclenchement manuel, pendant une session du lab :
+#   gh workflow run load-test.yml --ref main   (ou onglet Actions, y compris depuis un téléphone)
+# Exécuté depuis un runner GitHub : la charge ne consomme pas les ressources du cluster testé.
+name: Test de charge
+
+on:
+  workflow_dispatch:
+    inputs:
+      peak_rps:
+        description: Débit maximal du catalogue (requêtes par seconde)
+        default: "60"
+      hold:
+        description: Durée du plateau (secondes)
+        default: "180"
+      kill_pod:
+        description: Supprimer un pod pendant le plateau (test de disponibilité)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-test
+  cancel-in-progress: false
+
+jobs:
+  k6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+      K6_VERSION: v1.3.0
+      K6_SHA256: 84d26fc1f7bc03e02f2e016b3b1b20c032e05dfe461fca82de4e3a6ebe72ddbd
+    steps:
+      - uses: actions/checkout@v7
+      - name: Installer k6 (binaire vérifié par empreinte)
+        run: |
+          curl -sSfL -o /tmp/k6.tar.gz \
+            "https://github.com/grafana/k6/releases/download/${K6_VERSION}/k6-${K6_VERSION}-linux-amd64.tar.gz"
+          echo "${K6_SHA256}  /tmp/k6.tar.gz" | sha256sum --check
+          sudo tar -xzf /tmp/k6.tar.gz -C /usr/local/bin --strip-components=1
+      - name: Accès au cluster de la session
+        run: aws eks update-kubeconfig --region "${AWS_REGION}" --name collector-dev
+      - name: Test de charge et de disponibilité
+        env:
+          PEAK_RPS: ${{ inputs.peak_rps }}
+          HOLD: ${{ inputs.hold }}
+          KILL_POD: ${{ inputs.kill_pod }}
+        run: ./scripts/load-test.sh load-results
+      - name: Résumé
+        if: always()
+        run: cat load-results/rapport.md >> "${GITHUB_STEP_SUMMARY}" || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: load-results
+          path: load-results
+          retention-days: 90

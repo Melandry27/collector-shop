@@ -69,7 +69,7 @@ Deux chemins de décision coexistent :
 | `pull_request` | `ci.yml` | Étapes de la section 3.1 |
 | `push` sur `main` | `ci.yml`, puis `cd.yml` déclenché par la fin de la CI (`workflow_run`, seulement si elle est verte) | Contrôles de la PR rejoués, puis étapes de la section 3.2 |
 | PR, push sur `main`, hebdomadaire | CodeQL, **configuration par défaut de GitHub** (aucun fichier workflow dans le dépôt) | Analyse CodeQL des langages `actions` et `javascript-typescript`, plus une analyse planifiée chaque semaine |
-| `workflow_dispatch` | `cd.yml` | Déploiement manuel et test de charge k6 à la demande |
+| `workflow_dispatch` | `cd.yml`, `load-test.yml` | Déploiement manuel ; test de charge k6 et de disponibilité à la demande |
 | Dependabot | `dependabot.yml` | PR de mise à jour (npm, GitHub Actions, Docker, Terraform) passant par le même pipeline |
 
 ## 3. Étapes détaillées
@@ -103,7 +103,7 @@ Les étapes 3 à 10 s'exécutent dans des jobs parallèles quand elles sont ind�
 | 14 | **Déploiement Helm sur EKS** (`helm upgrade --install --atomic --wait`, valeurs par environnement) | Après l'étape 13 | Pods non prêts dans le délai (sondes), retour arrière automatique | IQ4 (disponibilité) | **En place** (`cd.yml`, job `deploy`, `scripts/deploy-apps.sh`, S3-07) ; à valider sur le cluster à la prochaine session |
 | 15 | **Smoke test** HTTPS par l'ALB : front, Keycloak, version (SHA) de chaque service, catalogue public, 401 sans jeton, redirection HTTP → HTTPS, certificat attendu | Après l'étape 14 | Code ou version inattendus, certificat différent de celui d'ACM | IQ4 | **En place** (`scripts/smoke-test.sh`, S3-07) ; à valider sur le cluster à la prochaine session |
 | 16 | **OWASP ZAP baseline** sur l'URL déployée | Après l'étape 15 | Alerte de niveau élevé non justifiée | IQ3 (DAST) | **À faire** (S2-08 / S3) |
-| 17 | **k6** : scénario de charge versionné dans `tests/load/` | Manuel (`workflow_dispatch`) et démonstration | `thresholds` dépassés (p95 > 800 ms ou erreurs ≥ 1 %) | IQ4 | **À faire** (S4-01), optionnel en CI |
+| 17 | **k6** : scénario de charge versionné dans `tests/load/` | Manuel (`workflow_dispatch`) et démonstration | `thresholds` dépassés (p95 > 800 ms ou erreurs ≥ 1 %) | IQ4 | **En place** (`load-test.yml` et `scripts/load-test.sh`, S4-01) ; première mesure sur EKS à la prochaine session |
 
 **Pourquoi rebuilder sur `main` ?** La fusion se fait en squash : le commit créé sur `main` a un SHA différent de ceux de la PR, et l'image construite en PR n'est pas poussée dans ECR (les PR n'ont pas accès aux identifiants AWS). Le pipeline reconstruit donc l'image depuis le commit de `main`, la **rescanne avec Trivy** et ne la pousse dans ECR qu'après un scan propre, avec le SHA de `main` comme tag. L'image déployée est ainsi celle qui a été scannée, et son tag renvoie exactement au code de `main`. Le contenu est équivalent à celui testé en PR (même arbre de fichiers), mais pas identique octet pour octet ; la promotion par digest, plus stricte, est écartée tant que les PR ne publient aucune image.
 
@@ -147,7 +147,6 @@ Cet écart est traité dans le [plan de remédiation](../remediation/README.md).
 | Tests d'intégration | Job Testcontainers (Docker est disponible sur `ubuntu-latest`), avec les premiers tests | S3-06 |
 | Première exécution du job `deploy` | À valider sur le cluster pendant la prochaine session du lab | S3-07 |
 | OWASP ZAP | Job à ajouter après le smoke test | S4-02 |
-| k6 | Scénario et job manuel | S4-01 |
 | Alerte Dependabot `minimatch` (faible, dépendance de développement) | `@nestjs/cli` fixe `minimatch@11.0.9` ; forcer la version corrigée casse `nest build`. En attente d'une version corrigée de `@nestjs/cli` | Suivi |
 | Mesure des indicateurs | Relevés de fin de sprint dans [indicateurs-qualite.md](indicateurs-qualite.md) | Chaque sprint |
 
