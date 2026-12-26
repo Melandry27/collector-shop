@@ -2,7 +2,7 @@
 # Après une CI verte sur main : rebuild des images depuis le commit de main, rescan
 # Trivy, puis push dans ECR avec le SHA de main pour tag (étapes 11 à 13).
 # Puis déploiement Helm sur EKS et smoke test HTTPS (étapes 14 et 15, S3-07), si le cluster de
-# la session existe. ZAP (étape 16) viendra en S4-02.
+# la session existe, et analyse dynamique OWASP ZAP (étape 16, S4-02).
 name: CD
 
 on:
@@ -104,6 +104,8 @@ jobs:
     environment:
       name: production
       url: ${{ steps.helm.outputs.url }}
+    outputs:
+      url: ${{ steps.helm.outputs.url }}
     env:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -159,3 +161,39 @@ jobs:
             --query Certificate --output text > /tmp/alb.pem
           CA_FILE=/tmp/alb.pem ./scripts/smoke-test.sh "${URL}" "${COMMIT_SHA}" | tee /tmp/smoke.txt
           { echo "### Smoke test"; echo '```'; cat /tmp/smoke.txt; echo '```'; } >> "${GITHUB_STEP_SUMMARY}"
+
+  # Étape 16 : analyse dynamique passive de l'application déployée. Aucun secret AWS n'est transmis à ce job.
+  zap:
+    needs: deploy
+    if: needs.deploy.outputs.url != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT_SHA }}
+      - name: OWASP ZAP (baseline, plan tests/security/zap.yaml)
+        env:
+          ZAP_TARGET: ${{ needs.deploy.outputs.url }}
+        run: |
+          # Le conteneur écrit avec l'utilisateur « zap » : dossier ouvert à tous sur ce runner jetable.
+          mkdir -p zap-results && chmod 777 zap-results
+          status=0
+          docker run --rm -e ZAP_TARGET -e ZAP_REPORT_DIR=/zap/results \
+            -v "${PWD}/tests/security:/zap/plan:ro" -v "${PWD}/zap-results:/zap/results" \
+            ghcr.io/zaproxy/zaproxy:stable zap.sh -cmd -autorun /zap/plan/zap.yaml || status=$?
+          if [ -f zap-results/zap-report.json ]; then
+            ./scripts/zap-summary.sh zap-results/zap-report.json | tee -a "${GITHUB_STEP_SUMMARY}"
+          fi
+          # 0 : rien ; 2 : alertes de niveau moyen (signalées) ; 1 : alerte élevée ou analyse en échec.
+          if [ "${status}" -eq 2 ]; then
+            echo "::warning::ZAP signale des alertes de niveau moyen : voir le résumé."
+            exit 0
+          fi
+          exit "${status}"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: zap-results
+          path: zap-results
+          retention-days: 90

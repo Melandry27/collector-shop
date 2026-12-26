@@ -46,7 +46,8 @@ deploy catalog-service \
   --set-string env.OIDC_ISSUER="${issuer}" \
   --set-string env.S3_BUCKET_PHOTOS="collector-photos-${account_id}"
 deploy notification-service --set-string env.OIDC_ISSUER="${issuer}"
-deploy web-app
+# Seule origine externe autorisée par la Content-Security-Policy : le bucket des photos de ce compte.
+deploy web-app --set-string env.PHOTO_ORIGIN="https://collector-photos-${account_id}.s3.${REGION}.amazonaws.com"
 
 kubectl -n "${NAMESPACE}" get deployments,pods -o wide
 echo "Application : https://${alb_dns}"

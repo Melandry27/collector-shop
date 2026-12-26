@@ -21,11 +21,13 @@ RUN apk upgrade --no-cache
 USER 101
 # Configuration d'exécution servie sur /config.js (voir docker/default.conf.template).
 # Valeurs relatives par défaut : le front, les API et Keycloak sont derrière la même ALB.
+# PHOTO_ORIGIN : origine du bucket des photos, autorisée par la Content-Security-Policy.
 ENV API_CATALOG_URL=/api/catalog \
     API_NOTIFICATIONS_URL=/api/notifications \
     KEYCLOAK_URL=/auth \
     KEYCLOAK_REALM=collector \
-    KEYCLOAK_CLIENT_ID=web-app
+    KEYCLOAK_CLIENT_ID=web-app \
+    PHOTO_ORIGIN=https://*.s3.us-east-1.amazonaws.com
 COPY apps/web-app/docker/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /repo/apps/web-app/dist /usr/share/nginx/html
 EXPOSE 8080

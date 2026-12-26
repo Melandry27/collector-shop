@@ -1,0 +1,54 @@
+# Analyse dynamique OWASP ZAP (S4-02), plan du framework d'automatisation.
+# Baseline : exploration et règles passives seulement, aucune attaque active sur l'application.
+# Variables d'environnement : ZAP_TARGET (https://<ALB>, sans barre finale) et ZAP_REPORT_DIR.
+env:
+  contexts:
+    - name: collector
+      urls: ["${ZAP_TARGET}/"]
+      includePaths: ["${ZAP_TARGET}/.*"]
+      excludePaths:
+        # Keycloak : produit tiers, suivi par ses propres correctifs ; seule sa page de connexion est visitée.
+        - "${ZAP_TARGET}/auth/(admin|resources)/.*"
+  parameters:
+    failOnError: true
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 10
+      scanOnlyInScope: true
+  # Routes des deux API, lues dans leur contrat OpenAPI : l'exploration ne trouve pas les routes sans lien.
+  - type: openapi
+    parameters:
+      apiUrl: "${ZAP_TARGET}/api/catalog/docs-json"
+      targetUrl: "${ZAP_TARGET}"
+      context: collector
+  - type: openapi
+    parameters:
+      apiUrl: "${ZAP_TARGET}/api/notifications/docs-json"
+      targetUrl: "${ZAP_TARGET}"
+      context: collector
+  - type: spider
+    parameters:
+      context: collector
+      maxDuration: 3
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: "${ZAP_REPORT_DIR}"
+      reportFile: zap-report.html
+      reportTitle: "Collector.shop : analyse dynamique OWASP ZAP"
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: "${ZAP_REPORT_DIR}"
+      reportFile: zap-report.json
+  - type: exitStatus
+    parameters:
+      # Indicateur IQ3 : une alerte de niveau élevé fait échouer l'analyse.
+      errorLevel: High
+      warnLevel: Medium
