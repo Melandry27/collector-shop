@@ -72,6 +72,29 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
+  # Étape 7 : les deux services compilés, démarrés ensemble sur de vraies dépendances (PostgreSQL 17,
+  # RabbitMQ 4 et stockage S3 par Testcontainers). Un test par scénario Gherkin du backlog ; le rapport de
+  # recette est publié dans le résumé du job. Les tests d'intégration propres à chaque service tournent
+  # dans lint-test-build, où ils comptent dans la couverture.
+  integration-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Tests d'acceptation (scénarios Gherkin)
+        run: npm run test:acceptance
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: acceptance-report
+          path: tests/acceptance/acceptance-report.md
+          retention-days: 90
+
   # Étape 5 : analyse statique et quality gate (bloquante : -Dsonar.qualitygate.wait=true).
   sonarcloud:
     needs: lint-test-build
