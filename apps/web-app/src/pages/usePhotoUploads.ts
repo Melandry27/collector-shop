@@ -5,7 +5,9 @@ import { MAX_PHOTOS, MAX_PHOTO_BYTES, PHOTO_TYPES, type PhotoType } from '../api
 
 export type PhotoItem = {
   id: string;
-  file: File;
+  name: string;
+  /** Absent pour une photo déjà rattachée à l'article corrigé. */
+  file?: File;
   previewUrl: string;
 } & (
   | { status: 'uploading'; progress: number }
@@ -23,10 +25,23 @@ function failureOf(error: unknown) {
   return 'network' as const;
 }
 
-/** Sélection, validation locale et envoi des photos d'un article. */
-export function usePhotoUploads() {
+export interface ExistingPhoto {
+  key: string;
+  url: string;
+  name: string;
+}
+
+/** Libère l'aperçu d'un fichier local ; sans effet sur l'URL d'une photo déjà en ligne. */
+const releasePreview = (photo: PhotoItem) => {
+  if (photo.file) URL.revokeObjectURL(photo.previewUrl);
+};
+
+/** Sélection, validation locale et envoi des photos d'un article, avec celles qu'il porte déjà. */
+export function usePhotoUploads(existing: ExistingPhoto[] = []) {
   const api = useApi();
-  const [photos, setPhotos] = useState<PhotoItem[]>([]);
+  const [photos, setPhotos] = useState<PhotoItem[]>(() =>
+    existing.map(({ key, url, name }) => ({ id: key, name, previewUrl: url, status: 'done', key })),
+  );
   const [rejections, setRejections] = useState<Rejection[]>([]);
   const nextId = useRef(0);
   const current = useRef(photos);
@@ -35,7 +50,7 @@ export function usePhotoUploads() {
     current.current = photos;
   }, [photos]);
   useEffect(
-    () => () => current.current.forEach((photo) => URL.revokeObjectURL(photo.previewUrl)),
+    () => () => current.current.forEach(releasePreview),
     [],
   );
 
@@ -43,7 +58,7 @@ export function usePhotoUploads() {
     (id: string, file: File) => {
       const update = (change: (photo: PhotoItem) => PhotoItem) =>
         setPhotos((list) => list.map((photo) => (photo.id === id ? change(photo) : photo)));
-      const base = ({ previewUrl }: PhotoItem) => ({ id, file, previewUrl });
+      const base = ({ previewUrl }: PhotoItem) => ({ id, name: file.name, file, previewUrl });
       update((photo) => ({ ...base(photo), status: 'uploading', progress: 0 }));
       api
         .uploadPhoto(file, (progress) =>
@@ -60,7 +75,7 @@ export function usePhotoUploads() {
   const add = useCallback(
     (files: File[]) => {
       const rejected: Rejection[] = [];
-      const accepted: PhotoItem[] = [];
+      const accepted: (PhotoItem & { file: File })[] = [];
       for (const file of files) {
         if (!PHOTO_TYPES.includes(file.type as PhotoType)) rejected.push({ name: file.name, reason: 'type' });
         else if (file.size > MAX_PHOTO_BYTES) rejected.push({ name: file.name, reason: 'size' });
@@ -68,6 +83,7 @@ export function usePhotoUploads() {
         else
           accepted.push({
             id: `photo-${++nextId.current}`,
+            name: file.name,
             file,
             previewUrl: URL.createObjectURL(file),
             status: 'uploading',
@@ -84,7 +100,7 @@ export function usePhotoUploads() {
   const remove = useCallback(
     (id: string) => {
       const photo = photos.find((item) => item.id === id);
-      if (photo) URL.revokeObjectURL(photo.previewUrl);
+      if (photo) releasePreview(photo);
       setPhotos((list) => list.filter((item) => item.id !== id));
     },
     [photos],

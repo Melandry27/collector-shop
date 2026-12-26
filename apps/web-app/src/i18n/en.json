@@ -98,7 +98,9 @@
     "title": "My listings",
     "loading": "Loading your listings…",
     "emptyTitle": "You haven’t listed anything yet",
-    "emptyBody": "List a first item: its status will show up here."
+    "emptyBody": "List a first item: its status will show up here.",
+    "fix": "Fix",
+    "fixArticle": "Fix {{title}}"
   },
   "notifications": {
     "title": "Notifications",
@@ -176,5 +178,21 @@
       }
     },
     "choosePhotos": "Choose photos"
+  },
+  "categories": {
+    "cartes": "Trading cards",
+    "monnaies": "Coins",
+    "timbres": "Stamps",
+    "vinyles": "Vinyl records",
+    "figurines": "Figurines",
+    "montres": "Watches",
+    "livres-bd": "Books and comics"
+  },
+  "edit": {
+    "title": "Fix a refused item",
+    "intro": "Fix the points below: your listing will be checked again.",
+    "photoName": "Photo {{n}}",
+    "notRefused": "This item is not refused, so it cannot be fixed.",
+    "notFound": "This item does not exist or is not yours."
   }
 }

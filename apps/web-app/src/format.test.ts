@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatPrice, parseEuros } from './format';
+import { formatDate, formatEuros, formatPrice, parseEuros } from './format';
 
 describe('parseEuros', () => {
   it.each([
@@ -7,6 +7,13 @@ describe('parseEuros', () => {
     ['', null], ['-3', null], ['abc', null], ['1,234', null], ['99999999999999999999', null],
   ])('%s -> %s', (input, expected) => {
     expect(parseEuros(input)).toBe(expected);
+  });
+});
+
+describe('formatEuros', () => {
+  it.each([[4550, '45,50'], [4500, '45'], [0, '0'], [1, '0,01'], [1000001, '10000,01']])('%i -> %s, relu à l’identique', (cents, text) => {
+    expect(formatEuros(cents)).toBe(text);
+    expect(parseEuros(text)).toBe(cents);
   });
 });
 

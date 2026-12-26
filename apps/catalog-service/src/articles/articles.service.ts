@@ -92,6 +92,7 @@ export class ArticlesService {
     if (!article) {
       throw new NotFoundException('Article introuvable');
     }
+    const photoKeys = [...(article.photos ?? [])].sort((a, b) => a.position - b.position).map((photo) => photo.objectKey);
     return {
       id: article.id,
       title: article.title,
@@ -99,7 +100,8 @@ export class ArticlesService {
       categoryId: article.categoryId,
       priceCents: article.priceCents,
       shippingCents: article.shippingCents,
-      photoKeys: [...(article.photos ?? [])].sort((a, b) => a.position - b.position).map((photo) => photo.objectKey),
+      photoKeys,
+      photoUrls: await Promise.all(photoKeys.map((key) => this.storage.createDownloadUrl(key))),
       status: article.status,
       reasons: article.reasons,
       updatedAt: article.updatedAt.toISOString(),

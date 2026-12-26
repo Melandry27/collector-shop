@@ -459,7 +459,7 @@ main:focus { outline: none; }
 .upload-actions { display: flex; flex-wrap: wrap; gap: 0.375rem; }
 .outcome .badge { margin-bottom: 1rem; }
 .outcome h1:focus { outline: none; }
-.outcome .reasons { margin: 0 0 1.25rem; }
+.outcome .reasons, .page-form > .reasons { margin: 0 0 1.25rem; }
 
 @media (max-width: 52rem) {
   .detail { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }

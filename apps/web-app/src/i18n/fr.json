@@ -98,7 +98,9 @@
     "title": "Mes articles",
     "loading": "Chargement de vos articles…",
     "emptyTitle": "Vous n’avez encore rien mis en vente",
-    "emptyBody": "Publiez un premier article : son statut s’affichera ici."
+    "emptyBody": "Publiez un premier article : son statut s’affichera ici.",
+    "fix": "Corriger",
+    "fixArticle": "Corriger {{title}}"
   },
   "notifications": {
     "title": "Notifications",
@@ -176,5 +178,21 @@
       }
     },
     "choosePhotos": "Choisir des photos"
+  },
+  "categories": {
+    "cartes": "Cartes à collectionner",
+    "monnaies": "Monnaies",
+    "timbres": "Timbres",
+    "vinyles": "Vinyles",
+    "figurines": "Figurines",
+    "montres": "Montres",
+    "livres-bd": "Livres et bandes dessinées"
+  },
+  "edit": {
+    "title": "Corriger un article refusé",
+    "intro": "Corrigez les points ci-dessous : votre annonce sera contrôlée de nouveau.",
+    "photoName": "Photo {{n}}",
+    "notRefused": "Cet article n’est pas refusé : il ne peut pas être corrigé.",
+    "notFound": "Cet article n’existe pas ou ne vous appartient pas."
   }
 }

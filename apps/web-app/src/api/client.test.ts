@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultConfig } from '../config';
 import { ApiError, createApi, putFile } from './client';
-import type { UploadTicket } from './types';
+import type { NewArticle, UploadTicket } from './types';
 
 const respond = (body: unknown, status = 200) =>
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(
@@ -20,6 +20,8 @@ describe('createApi', () => {
     ['articles', () => api().articles({ page: 2, pageSize: 12, categoryId: 'coins' }), 'GET', '/api/catalog/articles?page=2&pageSize=12&categoryId=coins', false],
     ['article', () => api().article('a/1'), 'GET', '/api/catalog/articles/a%2F1', false],
     ['myArticles', () => api().myArticles(), 'GET', '/api/catalog/me/articles', true],
+    ['myArticle', () => api().myArticle('a/1'), 'GET', '/api/catalog/me/articles/a%2F1', true],
+    ['resubmitArticle', () => api().resubmitArticle('a1', {} as NewArticle), 'PUT', '/api/catalog/me/articles/a1', true],
     ['interests', () => api().interests(), 'GET', '/api/notifications/me/interests', true],
     ['saveInterests', () => api().saveInterests({ categoryIds: [] }), 'PUT', '/api/notifications/me/interests', true],
     ['notifications', () => api().notifications(), 'GET', '/api/notifications/me/notifications', true],

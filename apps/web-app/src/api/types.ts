@@ -65,6 +65,15 @@ export interface SellerArticle extends ReviewResult {
   updatedAt: string;
 }
 
+/** Article complet pour son vendeur ; photoUrls suit l'ordre de photoKeys. */
+export interface SellerArticleDetail extends SellerArticle {
+  description: string;
+  categoryId: string;
+  shippingCents: number;
+  photoKeys: string[];
+  photoUrls: string[];
+}
+
 export interface Interests {
   categoryIds: string[];
 }
