@@ -1,4 +1,5 @@
 import { INestApplication, RequestMethod, ValidationPipe } from '@nestjs/common';
+import type { NextFunction, Request, Response } from 'express';
 
 export interface HttpOptions {
   /**
@@ -11,8 +12,21 @@ export interface HttpOptions {
 /** Routes techniques servies hors préfixe : sondes Kubernetes et collecte Prometheus. */
 export const TECHNICAL_ROUTES = ['health', 'health/(.*)', 'metrics'];
 
+/** En-têtes de sécurité de toutes les réponses des API (analyse OWASP ZAP, S4-02). */
+export function securityHeaders(request: Request, response: Response, next: NextFunction): void {
+  response.setHeader('X-Content-Type-Options', 'nosniff');
+  response.setHeader('X-Frame-Options', 'DENY');
+  response.setHeader('Referrer-Policy', 'no-referrer');
+  // Réponse propre à un utilisateur : jamais conservée par un cache, partagé ou non.
+  if (request.headers.authorization) {
+    response.setHeader('Cache-Control', 'no-store');
+  }
+  next();
+}
+
 /** Réglages HTTP communs aux services NestJS. */
 export function configureApp(app: INestApplication, options: HttpOptions): void {
+  app.use(securityHeaders);
   app.setGlobalPrefix(options.apiPrefix, {
     exclude: TECHNICAL_ROUTES.map((path) => ({ path, method: RequestMethod.ALL })),
   });

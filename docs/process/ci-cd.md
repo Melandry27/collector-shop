@@ -102,7 +102,7 @@ Les étapes 3 à 10 s'exécutent dans des jobs parallèles quand elles sont ind�
 | 13 | **Push dans ECR**, tag = SHA du commit de `main` | Après l'étape 12 | Échec d'authentification AWS (identifiants du lab expirés, message d'erreur explicite), échec de poussée | | **En place** (S2-08) : secrets de l'environment GitHub `production` (branche `main` seulement) ; étiquettes ECR immuables, une relance sur le même commit ne repousse pas |
 | 14 | **Déploiement Helm sur EKS** (`helm upgrade --install --atomic --wait`, valeurs par environnement) | Après l'étape 13 | Pods non prêts dans le délai (sondes), retour arrière automatique | IQ4 (disponibilité) | **En place** (`cd.yml`, job `deploy`, `scripts/deploy-apps.sh`, S3-07) ; à valider sur le cluster à la prochaine session |
 | 15 | **Smoke test** HTTPS par l'ALB : front, Keycloak, version (SHA) de chaque service, catalogue public, 401 sans jeton, redirection HTTP → HTTPS, certificat attendu | Après l'étape 14 | Code ou version inattendus, certificat différent de celui d'ACM | IQ4 | **En place** (`scripts/smoke-test.sh`, S3-07) ; à valider sur le cluster à la prochaine session |
-| 16 | **OWASP ZAP baseline** sur l'URL déployée | Après l'étape 15 | Alerte de niveau élevé non justifiée | IQ3 (DAST) | **À faire** (S2-08 / S3) |
+| 16 | **OWASP ZAP baseline** sur l'URL déployée | Après l'étape 15 | Alerte de niveau élevé non justifiée | IQ3 (DAST) | **En place** (`cd.yml`, job `zap`, plan `tests/security/zap.yaml`, S4-02) ; premier passage sur EKS à la prochaine session |
 | 17 | **k6** : scénario de charge versionné dans `tests/load/` | Manuel (`workflow_dispatch`) et démonstration | `thresholds` dépassés (p95 > 800 ms ou erreurs ≥ 1 %) | IQ4 | **En place** (`load-test.yml` et `scripts/load-test.sh`, S4-01) ; première mesure sur EKS à la prochaine session |
 
 **Pourquoi rebuilder sur `main` ?** La fusion se fait en squash : le commit créé sur `main` a un SHA différent de ceux de la PR, et l'image construite en PR n'est pas poussée dans ECR (les PR n'ont pas accès aux identifiants AWS). Le pipeline reconstruit donc l'image depuis le commit de `main`, la **rescanne avec Trivy** et ne la pousse dans ECR qu'après un scan propre, avec le SHA de `main` comme tag. L'image déployée est ainsi celle qui a été scannée, et son tag renvoie exactement au code de `main`. Le contenu est équivalent à celui testé en PR (même arbre de fichiers), mais pas identique octet pour octet ; la promotion par digest, plus stricte, est écartée tant que les PR ne publient aucune image.
@@ -146,7 +146,6 @@ Cet écart est traité dans le [plan de remédiation](../remediation/README.md).
 |---|---|---|
 | Tests d'intégration | Job Testcontainers (Docker est disponible sur `ubuntu-latest`), avec les premiers tests | S3-06 |
 | Première exécution du job `deploy` | À valider sur le cluster pendant la prochaine session du lab | S3-07 |
-| OWASP ZAP | Job à ajouter après le smoke test | S4-02 |
 | Alerte Dependabot `minimatch` (faible, dépendance de développement) | `@nestjs/cli` fixe `minimatch@11.0.9` ; forcer la version corrigée casse `nest build`. En attente d'une version corrigée de `@nestjs/cli` | Suivi |
 | Mesure des indicateurs | Relevés de fin de sprint dans [indicateurs-qualite.md](indicateurs-qualite.md) | Chaque sprint |
 

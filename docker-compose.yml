@@ -154,6 +154,8 @@ services:
     build:
       context: .
       dockerfile: apps/web-app/Dockerfile
+    environment:
+      PHOTO_ORIGIN: http://localhost:9000
     ports:
       - "8081:8080"
 
