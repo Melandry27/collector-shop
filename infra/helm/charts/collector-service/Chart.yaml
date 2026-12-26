@@ -1,0 +1,5 @@
+apiVersion: v2
+name: collector-service
+description: Chart commun des composants HTTP de Collector.shop (web-app, catalog-service, notification-service)
+type: application
+version: 0.1.0

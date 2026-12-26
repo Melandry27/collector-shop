@@ -1,0 +1,16 @@
+# Front React servi par nginx sans privilèges. Aucun accès réseau sortant : tout passe par le navigateur.
+containerPort: 8080
+runAsUser: 101
+probes:
+  readinessPath: /healthz
+  livenessPath: /healthz
+resources:
+  requests: {cpu: 25m, memory: 32Mi}
+  limits: {memory: 128Mi}
+writablePaths:
+  - {name: tmp, path: /tmp}
+  # Configuration générée au démarrage depuis /etc/nginx/templates.
+  - {name: nginx-conf, path: /etc/nginx/conf.d}
+ingress:
+  path: /
+  order: 100
