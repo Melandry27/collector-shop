@@ -11,7 +11,20 @@ Projet réalisé dans le cadre du bloc « Superviser et assurer le développemen
 
 ## Fonctionnalité métier du POC
 
-Un vendeur publie un article ; un contrôle automatique l'accepte ou le refuse ; à la publication, les acheteurs dont un centre d'intérêt correspond reçoivent une notification.
+Un vendeur publie un article avec des photos. Un contrôle automatique l'accepte, le refuse avec un motif ou le place en revue manuelle. À la publication, les acheteurs dont un centre d'intérêt correspond reçoivent une notification.
+
+```mermaid
+flowchart LR
+  V([Vendeur]) -->|photos, URL pré-signée| S3[(S3)]
+  V -->|article| CAT[catalog-service<br/>contrôle automatique]
+  CAT --> DB1[(PostgreSQL<br/>catalog)]
+  CAT -->|article.publie| MQ{{RabbitMQ}}
+  MQ --> NOT[notification-service]
+  NOT --> DB2[(PostgreSQL<br/>notification)]
+  A([Acheteur]) -->|centres d'intérêt| NOT
+  NOT -->|notification| A
+  KC[Keycloak] -.->|jetons, rôles| V & A
+```
 
 ## Stack
 
@@ -25,7 +38,7 @@ Un vendeur publie un article ; un contrôle automatique l'accepte ou le refuse ;
 | Hébergement | AWS EKS, ECR, RDS, S3 (photos), Secrets Manager, ALB + ACM |
 | IaC | Terraform, Helm |
 | CI/CD | GitHub Actions, SonarCloud, Trivy, gitleaks, OWASP ZAP |
-| Tests | Vitest, Supertest, Testcontainers, k6, Playwright (bonus) |
+| Tests | Vitest, Supertest, Testcontainers, k6, OWASP ZAP |
 | Observabilité | Prometheus, Grafana |
 
 ## Structure du dépôt
@@ -41,41 +54,90 @@ collector-shop/
 │   └── nest-common/           # Briques NestJS partagées : configuration HTTP, métriques Prometheus
 ├── infra/
 │   ├── terraform/             # VPC, EKS, ECR, RDS, Secrets Manager, IAM
-│   ├── platform/              # Valeurs Helm : ALB controller, Keycloak, RabbitMQ, monitoring
-│   └── helm/                  # Charts des services applicatifs
+│   ├── platform/              # ALB controller, Keycloak, RabbitMQ, External Secrets, monitoring
+│   └── helm/                  # Chart commun des 3 composants et valeurs de chacun
 ├── tests/
+│   ├── acceptance/            # Scénarios Gherkin, les deux services ensemble
 │   ├── load/                  # k6
-│   └── e2e/                   # Playwright (bonus)
+│   └── security/              # OWASP ZAP
 ├── docs/                      # Architecture, ADR, processus, backlog, protocole, remédiation
-├── scripts/                   # Scripts utilitaires (protection de branche…)
+├── scripts/                   # Session AWS, déploiement, smoke test, test de charge
 ├── .github/                   # CI, Dependabot, modèle de PR
 └── docker-compose.yml         # PostgreSQL, RabbitMQ, Keycloak, stockage S3 (RustFS) en local
 ```
 
-## Démarrage local
+## Exécuter en local
 
-Prérequis : Node.js 24 (`nvm use`), Docker, Git.
+Prérequis : Node.js 24 (`nvm use`), Docker, Git, `jq`.
+
+**1. Préparer** (une fois)
 
 ```bash
-npm install                 # installe les outils du dépôt et active les hooks Git (husky)
-cp .env.example .env        # puis changer les mots de passe
-npm run dev:infra           # PostgreSQL :5432, RabbitMQ :5672 / :15672, Keycloak :8080, S3 (RustFS) :9000 / :9001
-npm run build               # compile contracts et nest-common, dont dépendent les services
+npm ci
+cp .env.example .env                # puis changer les mots de passe
+docker compose up -d                # PostgreSQL, RabbitMQ, Keycloak, S3 (RustFS)
+npm run build                       # paquets partagés, dont dépendent les services
+./apps/web-app/scripts/set-local-passwords.sh    # mots de passe des comptes de démonstration
 ```
 
-Lancer les applications (un terminal chacune) :
+Les bases `catalog` et `notification` sont créées au premier démarrage de PostgreSQL. Sur un volume plus ancien : `docker compose exec postgres psql -U collector -d collector -c "CREATE DATABASE catalog" -c "CREATE DATABASE notification"`.
 
-| Application | Commande | URL |
+**2. Lancer** (un terminal par commande, à la racine)
+
+```bash
+set -a; source .env; set +a; npm run start:dev -w @collector/catalog-service
+set -a; source .env; set +a; npm run start:dev -w @collector/notification-service
+npm run dev -w @collector/web-app
+```
+
+| Adresse | Contenu |
+|---|---|
+| http://localhost:5173 | Application |
+| http://localhost:3000/api/catalog/docs | API du catalogue (OpenAPI) |
+| http://localhost:3001/api/notifications/docs | API des notifications (OpenAPI) |
+| http://localhost:8080 | Keycloak |
+| http://localhost:15672 | Gestion de RabbitMQ |
+
+Sondes et métriques de chaque service, hors préfixe : `/health`, `/health/live`, `/metrics`.
+
+**3. Essayer le parcours**
+
+1. `demo-buyer` coche « Monnaies » dans ses centres d'intérêt.
+2. Dans une fenêtre privée, `demo-seller` publie une pièce avec une photo et un numéro de téléphone dans la description : l'article est refusé, avec le motif.
+3. Il corrige la description : l'article est en vente.
+4. `demo-buyer` voit la notification.
+
+Le front seul, avec des données simulées : `npm run dev:mock -w @collector/web-app`.
+
+## Tester
+
+| Commande | Contenu | Prérequis |
 |---|---|---|
-| catalog-service | `npm run start:dev -w @collector/catalog-service` | http://localhost:3000/api/catalog |
-| notification-service | `npm run start:dev -w @collector/notification-service` | http://localhost:3001/api/notifications |
-| web-app | `npm run dev -w @collector/web-app` | http://localhost:5173 |
+| `npm run lint && npm run typecheck` | Style et typage | `npm run build` |
+| `npm test` | Tests unitaires, d'intégration et de composants | Docker |
+| `npm run test:acceptance` | Un test par scénario Gherkin, sur les deux services réels | Docker, `npm run build` |
+| `./scripts/load-test.sh` | Charge, montée en charge et perte d'un pod ([détail](tests/load/README.md)) | Session AWS |
+| Workflow CD, job `zap` | Analyse dynamique ([détail](tests/security/README.md)) | Session AWS |
 
-Sondes et métriques des services, hors préfixe : `/health` (readiness), `/health/live` (liveness), `/metrics` (Prometheus).
+## Déployer sur AWS
 
-Vérifications avant une PR, à la racine : `npm run lint && npm test && npm run build && npm run typecheck` (le typage des tests suppose les paquets partagés compilés).
+Le POC tourne dans un AWS Academy Learner Lab : l'infrastructure est créée au début de chaque session et détruite à la fin ([ADR-0004](docs/adr/0004-learner-lab.md)). Compter environ 15 minutes pour Terraform, puis l'installation de la plateforme.
 
-Images Docker (contexte = racine du dépôt) : `docker compose --profile apps up -d --build` construit et lance les 3 images (front sur http://localhost:8081).
+```bash
+./scripts/session-start.sh --github-secrets                          # identité, state, secrets de la CI
+terraform -chdir=infra/terraform/environments/dev plan -var node_instance_type=t3.large -out tfplan
+terraform -chdir=infra/terraform/environments/dev apply tfplan
+./scripts/session-start.sh                                           # kubectl
+./scripts/deploy-platform.sh                                         # ALB, secrets, Keycloak, RabbitMQ, monitoring
+gh workflow run cd.yml --ref main                                    # images, déploiement, smoke test, ZAP
+
+./scripts/session-end.sh                                             # toujours, avant de s'arrêter
+terraform -chdir=infra/terraform/environments/dev destroy
+```
+
+Le socle (state, dépôts ECR, bucket des photos) se crée une seule fois : [infra/terraform](infra/terraform/README.md). Détail du déploiement et diagnostic : [infra/helm](infra/helm/README.md).
+
+Comptes de démonstration : `demo-seller`, `demo-buyer`, `demo-admin`. Leurs mots de passe sont générés à chaque session et rangés dans le cluster : [infra/platform/keycloak](infra/platform/keycloak/README.md).
 
 ## Conventions
 
@@ -83,4 +145,10 @@ Voir [CONTRIBUTING.md](CONTRIBUTING.md) : Conventional Commits, nommage des bran
 
 ## Documentation
 
-Voir [docs/](docs/README.md). Les décisions d'architecture sont tracées dans [docs/adr](docs/adr).
+| Sujet | Document |
+|---|---|
+| Architecture et décisions | [architecture](docs/architecture/README.md), [ADR](docs/adr) |
+| Protocole d'expérimentation | [experimentation](docs/experimentation/README.md) |
+| Besoins et critères d'acceptation | [user stories](docs/backlog/user-stories.md) |
+| Pipeline, tests, indicateurs, DevSecOps, compétences | [process](docs/process/README.md) |
+| Analyse de sécurité et plan de remédiation | [remediation](docs/remediation/README.md) |
