@@ -47,3 +47,4 @@ Thumbs.db
 
 # Métadonnées Windows (WSL) ajoutées aux fichiers téléchargés
 *:Zone.Identifier
+load-results/
