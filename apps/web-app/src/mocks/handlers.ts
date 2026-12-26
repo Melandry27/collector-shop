@@ -1,12 +1,15 @@
 import { http, HttpResponse, delay } from 'msw';
 import type { ArticleDetail, NewArticle, Notification, ReasonCode, ReviewStatus, SellerArticle } from '../api/types';
 
-/** Données simulées, conformes au contrat de src/api/types.ts. À retirer quand les API seront fusionnées. */
+/** Données simulées (npm run dev:mock), conformes au contrat de src/api/types.ts et aux catégories de catalog-service. */
 const categories = [
-  { id: 'cards', name: 'Cartes' },
-  { id: 'coins', name: 'Monnaies' },
-  { id: 'stamps', name: 'Timbres' },
-  { id: 'vinyl', name: 'Vinyles' },
+  { id: 'cartes', name: 'Cartes à collectionner' },
+  { id: 'figurines', name: 'Figurines' },
+  { id: 'livres-bd', name: 'Livres et bandes dessinées' },
+  { id: 'monnaies', name: 'Monnaies' },
+  { id: 'montres', name: 'Montres' },
+  { id: 'timbres', name: 'Timbres' },
+  { id: 'vinyles', name: 'Vinyles' },
 ];
 
 function placeholder(label: string, hue: number): string {
@@ -29,18 +32,18 @@ const article = (id: string, title: string, categoryId: string, priceCents: numb
 export function createMockDb() {
   return {
     articles: [
-      article('a1', 'Carte illustrée, série 1998', 'cards', 4500, 390, 205, 16),
-      article('a2', 'Pièce de 5 francs en argent', 'coins', 3200, 450, 42, 15),
-      article('a3', 'Planche de timbres aériens', 'stamps', 7800, 0, 172, 14),
-      article('a4', '33 tours de jazz, pressage d’époque', 'vinyl', 2600, 690, 330, 12),
-      article('a5', 'Lot de cartes postales anciennes', 'cards', 1900, 390, 265, 10),
+      article('a1', 'Carte illustrée, série 1998', 'cartes', 4500, 390, 205, 16),
+      article('a2', 'Pièce de 5 francs en argent', 'monnaies', 3200, 450, 42, 15),
+      article('a3', 'Planche de timbres aériens', 'timbres', 7800, 0, 172, 14),
+      article('a4', '33 tours de jazz, pressage d’époque', 'vinyles', 2600, 690, 330, 12),
+      article('a5', 'Lot de cartes postales anciennes', 'cartes', 1900, 390, 265, 10),
     ],
     mine: [
       { id: 'a1', title: 'Carte illustrée, série 1998', status: 'PUBLISHED', reasons: [], priceCents: 4500, updatedAt: '2026-12-16T10:00:00Z' },
       { id: 'm2', title: 'Médaille commémorative', status: 'REFUSED', reasons: ['CONTACT_INFO_IN_DESCRIPTION', 'ABNORMAL_PRICE'], priceCents: 0, updatedAt: '2026-12-13T09:30:00Z' },
       { id: 'm3', title: 'Carte dédicacée', status: 'MANUAL_REVIEW', reasons: ['PRICE_ABOVE_CATEGORY_MEDIAN'], priceCents: 620000, updatedAt: '2026-12-11T16:10:00Z' },
     ] as SellerArticle[],
-    interests: ['cards'],
+    interests: ['cartes'],
     notifications: [
       { id: 'n1', articleId: 'a1', title: 'Carte illustrée, série 1998', priceCents: 4500, createdAt: '2026-12-16T10:00:05Z', read: false },
       { id: 'n2', articleId: 'a5', title: 'Lot de cartes postales anciennes', priceCents: 1900, createdAt: '2026-12-10T10:00:04Z', read: true },
@@ -114,6 +117,32 @@ export function createHandlers(db: MockDb, latency = 0) {
       return HttpResponse.json({ id, ...outcome }, { status: 201 });
     }),
     http.get(`${catalog}/me/articles`, ({ request }) => unauthorized(request) ?? HttpResponse.json(db.mine)),
+    http.get(`${catalog}/me/articles/:id`, ({ request, params }) => {
+      const denied = unauthorized(request);
+      if (denied) return denied;
+      const found = db.mine.find((item) => item.id === params.id);
+      return found
+        ? HttpResponse.json({
+            description: 'Belle pièce, appelez le 06 12 34 56 78.',
+            categoryId: 'monnaies',
+            shippingCents: 300,
+            photoKeys: [`photo-${found.id}`],
+            photoUrls: [placeholder('Photo 1', 42)],
+            ...found,
+          })
+        : new HttpResponse(null, { status: 404 });
+    }),
+    http.put(`${catalog}/me/articles/:id`, async ({ request, params }) => {
+      const denied = unauthorized(request);
+      if (denied) return denied;
+      const found = db.mine.find((item) => item.id === params.id);
+      if (!found) return new HttpResponse(null, { status: 404 });
+      if (found.status !== 'REFUSED') return new HttpResponse(null, { status: 409 });
+      const input = (await request.json()) as NewArticle;
+      const outcome = review(input);
+      Object.assign(found, { title: input.title, priceCents: input.priceCents, updatedAt: new Date().toISOString(), ...outcome });
+      return HttpResponse.json({ id: found.id, ...outcome });
+    }),
     http.get(`${notif}/me/interests`, ({ request }) => unauthorized(request) ?? HttpResponse.json({ categoryIds: db.interests })),
     http.put(`${notif}/me/interests`, async ({ request }) => {
       const denied = unauthorized(request);

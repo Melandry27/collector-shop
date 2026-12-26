@@ -7,6 +7,7 @@ import { AppLayout } from './layout/AppLayout';
 import { ArticleDetailPage } from './pages/ArticleDetail';
 import { Callback } from './pages/Callback';
 import { Catalog } from './pages/Catalog';
+import { EditArticle } from './pages/EditArticle';
 import { Interests } from './pages/Interests';
 import { MyArticles } from './pages/MyArticles';
 import { Notifications } from './pages/Notifications';
@@ -24,6 +25,7 @@ export function App() {
         <Route path={CALLBACK_PATH} element={<Callback />} />
         <Route path="/seller" element={guard('seller', <MyArticles />)} />
         <Route path="/seller/new" element={guard('seller', <Publish />)} />
+        <Route path="/seller/articles/:id/edit" element={guard('seller', <EditArticle />)} />
         <Route path="/buyer" element={guard('buyer', <Notifications />)} />
         <Route path="/buyer/interests" element={guard('buyer', <Interests />)} />
         <Route path="*" element={<NotFound />} />

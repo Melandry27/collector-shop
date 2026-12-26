@@ -8,6 +8,7 @@ import type {
   Notification,
   ReviewResult,
   SellerArticle,
+  SellerArticleDetail,
   UploadTicket,
 } from './types';
 
@@ -32,6 +33,9 @@ export interface Api {
   uploadPhoto(file: File, onProgress: ProgressListener): Promise<string>;
   submitArticle(article: NewArticle): Promise<ReviewResult>;
   myArticles(): Promise<SellerArticle[]>;
+  myArticle(id: string): Promise<SellerArticleDetail>;
+  /** Corrige un article refusé et rejoue le contrôle (409 si l'article n'est pas refusé). */
+  resubmitArticle(id: string, article: NewArticle): Promise<ReviewResult>;
   interests(): Promise<Interests>;
   saveInterests(interests: Interests): Promise<void>;
   notifications(): Promise<Notification[]>;
@@ -117,6 +121,9 @@ export function createApi(
     },
     submitArticle: (article) => request(`${catalog}/articles`, { auth: true, method: 'POST', body: article }),
     myArticles: () => request(`${catalog}/me/articles`, { auth: true }),
+    myArticle: (id) => request(`${catalog}/me/articles/${encodeURIComponent(id)}`, { auth: true }),
+    resubmitArticle: (id, article) =>
+      request(`${catalog}/me/articles/${encodeURIComponent(id)}`, { auth: true, method: 'PUT', body: article }),
     interests: () => request(`${notifications}/me/interests`, { auth: true }),
     saveInterests: async (interests) => {
       await request(`${notifications}/me/interests`, { auth: true, method: 'PUT', body: interests });

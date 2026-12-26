@@ -46,6 +46,15 @@ export function MyArticles() {
                   <time dateTime={article.updatedAt}>{formatDate(article.updatedAt, i18n.language)}</time>
                 </p>
                 <Reasons codes={article.reasons} />
+                {article.status === 'REFUSED' && (
+                  <Link
+                    className="button button-secondary"
+                    to={`/seller/articles/${article.id}/edit`}
+                    aria-label={t('myArticles.fixArticle', { title: article.title })}
+                  >
+                    {t('myArticles.fix')}
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

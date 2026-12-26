@@ -8,6 +8,11 @@ export function formatDate(iso: string, language: string): string {
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(date);
 }
 
+/** Centimes → valeur d'un champ de saisie : 4550 → « 45,50 », 4500 → « 45 ». */
+export function formatEuros(cents: number): string {
+  return (cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2)).replace('.', ',');
+}
+
 /** « 45 », « 45,5 », « 1 200.00 » → centimes ; null si ce n'est pas un montant positif ou nul. */
 export function parseEuros(input: string): number | null {
   const normalized = input.replace(/\s/g, '').replace(',', '.');
