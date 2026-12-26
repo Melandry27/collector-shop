@@ -86,7 +86,7 @@ Les colonnes « Bloque » indiquent ce qui fait échouer l'étape et donc empêc
 | 4 | **Tests unitaires** avec couverture (`npm test`, Vitest `--coverage`) | PR | Un test échoue | IQ1 | **En place** : `npm run test:cov` produit un `coverage/lcov.info` par espace de travail, transmis au job `sonarcloud` (S2-08) |
 | 5 | **SonarCloud**, quality gate | PR | Couverture du nouveau code < 80 %, note de maintenabilité < A, duplication > 3 %, point sensible non revu | IQ1, IQ2, IQ3 (SAST) | **En place** (job `sonarcloud`, S2-08) : `sonar-project.properties`, `-Dsonar.qualitygate.wait=true` ; échoue avec un message explicite si `SONAR_TOKEN` manque |
 | 6 | **CodeQL** | PR, push sur `main`, hebdomadaire | Aucun blocage aujourd'hui : les alertes apparaissent dans l'onglet Security, mais CodeQL n'est pas une vérification requise de `main` (voir section 5) | IQ3 | **En place** (configuration par défaut de GitHub) |
-| 7 | **Tests d'intégration et d'acceptation** (`npm run test:integration`, Supertest + Testcontainers : PostgreSQL et RabbitMQ éphémères) | PR | Un test échoue | Preuve de non-régression (critère C7) | **À faire** : le script racine existe, aucun test avant S3 |
+| 7 | **Tests d'intégration et d'acceptation** : intégration de chaque service (Supertest, PostgreSQL et RabbitMQ par Testcontainers) ; acceptation des deux services ensemble, un test par scénario Gherkin (`npm run test:acceptance`, avec S3 simulé) | PR, push sur `main` | Un test échoue | Preuve de non-régression (critère C7) | **En place** : intégration dans `lint-test-build` (comptée dans la couverture), acceptation dans le job `integration-tests` avec rapport de recette (S3-06) |
 | 8 | **Build des images** Docker (un `Dockerfile` par service, multi-étapes, utilisateur non root) | PR | Échec de build | IQ3 (surface de l'image) | **En place** (job `images`, matrice des 3 applications, S2-08) : image construite, jamais poussée |
 | 9 | **Trivy** : images et dépendances (`--severity CRITICAL,HIGH --ignore-unfixed --exit-code 1`) ; configuration Terraform et Helm (`trivy config`) | PR | CRITICAL ou HIGH avec correctif disponible | IQ3 | **En place** (S2-08) : images (job `images`, rapport SARIF complet dans l'onglet Security + passe bloquante) ; `trivy config` sur `infra/` (job `trivy-config`), écarts du Learner Lab justifiés dans `.trivyignore.yaml` |
 | 10 | **Build du front et des services** (`npm run build`) | PR | Erreur de compilation TypeScript | IQ2 | **En place**, suivi de `npm run typecheck` (typage des tests, après le build des paquets partagés) |
@@ -128,7 +128,7 @@ Cet écart est traité dans le [plan de remédiation](../remediation/README.md).
 
 **En place** (`.github/workflows/ci.yml`, `.github/workflows/cd.yml`, `.github/dependabot.yml`, `sonar-project.properties`, `.trivyignore.yaml`, `scripts/setup-branch-protection.sh`) :
 
-- CI : `commitlint`, `secrets-scan` (gitleaks), `lint-test-build` (`npm ci`, lint, tests avec couverture, build, typage), `sonarcloud` (quality gate bloquante), `images` (build + Trivy des 3 images), `trivy-config` (Terraform et manifestes), `terraform` (fmt, validate, tflint) ;
+- CI : `commitlint`, `secrets-scan` (gitleaks), `lint-test-build` (`npm ci`, lint, tests avec couverture, build, typage), `integration-tests` (acceptation), `sonarcloud` (quality gate bloquante), `images` (build + Trivy des 3 images), `trivy-config` (Terraform et manifestes), `terraform` (fmt, validate, tflint) ;
 - `helm` (CI) : lint et rendu du chart pour chaque composant, validation des schémas Kubernetes (kubeconform), shellcheck des scripts ;
 - CD : rebuild, rescan Trivy et push ECR des 3 images après une CI verte sur `main`, puis déploiement Helm et smoke test si le cluster de la session existe ;
 - CodeQL en **configuration par défaut de GitHub** (langages `actions` et `javascript-typescript`, analyse hebdomadaire), sans fichier workflow dans le dépôt ;
@@ -136,7 +136,7 @@ Cet écart est traité dans le [plan de remédiation](../remediation/README.md).
 - permissions limitées à `contents: read` (plus `security-events: write` pour publier les rapports Trivy), annulation des exécutions redondantes (`concurrency`) ;
 - Dependabot sur npm, GitHub Actions, Docker et Terraform ; versions majeures de TypeScript, ESLint, `@types/node` et de l'image Node ignorées jusqu'au rendu (décision du 14/12/2026).
 
-**Vérifications requises de `main`** (`scripts/setup-branch-protection.sh`, à relancer par l'utilisateur) : `commitlint`, `secrets-scan`, `lint-test-build`, `sonarcloud`, `images (web-app)`, `images (catalog-service)`, `images (notification-service)`, `trivy-config`, `terraform`, `helm`, `CodeQL`.
+**Vérifications requises de `main`** (`scripts/setup-branch-protection.sh`, à relancer par l'utilisateur) : `commitlint`, `secrets-scan`, `lint-test-build`, `integration-tests`, `sonarcloud`, `images (web-app)`, `images (catalog-service)`, `images (notification-service)`, `trivy-config`, `terraform`, `helm`, `CodeQL`.
 
 **Mise en place de SonarCloud (une fois, par l'utilisateur)** : se connecter à sonarcloud.io avec GitHub, importer le dépôt (organisation `melandry27`, projet `Melandry27_collector-shop`), **désactiver l'analyse automatique** (Administration → Analysis Method), générer un jeton et l'enregistrer comme secret `SONAR_TOKEN` dans les secrets **Actions** et **Dependabot** du dépôt (sinon les PR Dependabot échouent au job `sonarcloud`).
 
@@ -144,7 +144,6 @@ Cet écart est traité dans le [plan de remédiation](../remediation/README.md).
 
 | Sujet | Détail | Carte |
 |---|---|---|
-| Tests d'intégration | Job Testcontainers (Docker est disponible sur `ubuntu-latest`), avec les premiers tests | S3-06 |
 | Première exécution du job `deploy` | À valider sur le cluster pendant la prochaine session du lab | S3-07 |
 | Alerte Dependabot `minimatch` (faible, dépendance de développement) | `@nestjs/cli` fixe `minimatch@11.0.9` ; forcer la version corrigée casse `nest build`. En attente d'une version corrigée de `@nestjs/cli` | Suivi |
 | Mesure des indicateurs | Relevés de fin de sprint dans [indicateurs-qualite.md](indicateurs-qualite.md) | Chaque sprint |
