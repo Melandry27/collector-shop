@@ -5,7 +5,10 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels: {{- include "collector-service.labels" . | nindent 4 }}
 spec:
+  {{- if not .Values.autoscaling.enabled }}
+  # Avec l'autoscaling, le nombre de pods appartient au HPA : un déploiement ne le remet pas à zéro.
   replicas: {{ .Values.replicaCount }}
+  {{- end }}
   revisionHistoryLimit: 3
   strategy:
     type: RollingUpdate
@@ -26,6 +29,17 @@ spec:
         runAsUser: {{ .Values.runAsUser }}
         runAsGroup: {{ .Values.runAsUser }}
         seccompProfile: {type: RuntimeDefault}
+      # Un pod par zone de disponibilité tant que c'est possible, puis un par nœud.
+      topologySpreadConstraints:
+        {{- range list "topology.kubernetes.io/zone" "kubernetes.io/hostname" }}
+        - maxSkew: 1
+          topologyKey: {{ . }}
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "collector-service.selectorLabels" $ | nindent 14 }}
+          # Compte seulement les pods de la version en cours pendant une mise à jour.
+          matchLabelKeys: [pod-template-hash]
+        {{- end }}
       containers:
         - name: {{ .Release.Name }}
           image: "{{ required "image.registry est obligatoire" .Values.image.registry }}/{{ .Release.Name }}:{{ required "image.tag est obligatoire" .Values.image.tag }}"

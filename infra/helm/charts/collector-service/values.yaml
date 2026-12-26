@@ -6,7 +6,19 @@ image:
   registry: ""          # <compte>.dkr.ecr.us-east-1.amazonaws.com, passé au déploiement
   tag: ""               # SHA du commit de main, passé au déploiement (étiquettes ECR immuables)
 
+# Nombre de pods quand autoscaling est désactivé ; sinon minReplicas s'applique.
 replicaCount: 2
+
+# Montée en charge sur l'utilisation CPU, rapportée à resources.requests.cpu.
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+# Pods gardés pendant une opération volontaire (remplacement ou vidange d'un nœud).
+podDisruptionBudget:
+  minAvailable: 1
 
 containerPort: 3000
 # UID numérique exigé par runAsNonRoot : les images déclarent USER node (1000) ou 101 (nginx).

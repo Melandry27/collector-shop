@@ -13,7 +13,7 @@ helm upgrade --install monitoring prometheus-community/kube-prometheus-stack --v
 
 # ServiceMonitor de RabbitMQ ; ceux des services sont créés par leur chart Helm (infra/helm)
 kubectl apply -f infra/platform/monitoring/servicemonitor-rabbitmq.yaml
-kubectl apply -k infra/platform/monitoring/dashboards          # dashboard « Collector.shop : vue d'ensemble »
+kubectl apply -k infra/platform/monitoring/dashboards          # dashboards « vue d'ensemble » et « disponibilité et montée en charge »
 
 kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80    # http://localhost:3000
 ```

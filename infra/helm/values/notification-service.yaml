@@ -1,9 +1,13 @@
 # API des notifications et consommateur de article.publie. OIDC_ISSUER est passé au déploiement.
 containerPort: 3001
+autoscaling:
+  # Plafond lié aux connexions de RDS db.t3.micro (calcul dans infra/helm/README.md).
+  maxReplicas: 3
 env:
   OIDC_JWKS_URI: http://keycloak-service.keycloak.svc:8080/auth/realms/collector/protocol/openid-connect/certs
   DB_NAME: notification
   DB_SSL_MODE: require
+  DB_POOL_MAX: "5"
 envFromSecrets: [rds, rabbitmq]
 ingress:
   path: /api/notifications

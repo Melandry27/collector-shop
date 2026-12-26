@@ -13,6 +13,7 @@ spec:
     host: ${RDS_HOST}
     port: 5432
     database: keycloak
+    poolMaxSize: 10          # RDS db.t3.micro : environ 80 connexions, partagées avec les services
     usernameSecret: {name: keycloak-db, key: username}
     passwordSecret: {name: keycloak-db, key: password}
   http:
