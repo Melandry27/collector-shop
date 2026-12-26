@@ -1,0 +1,29 @@
+# Crée l'ALB partagé avant les applications : Keycloak et les services ont besoin de son nom DNS.
+# Dernière règle du groupe (ordre 1000) : répond 503 tant que le front (ordre 100) n'est pas déployé.
+# Variable : ${CERTIFICATE_ARN} (output Terraform certificate_arn).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: entry
+  namespace: collector
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/group.name: collector
+    alb.ingress.kubernetes.io/group.order: "1000"
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/certificate-arn: ${CERTIFICATE_ARN}
+    alb.ingress.kubernetes.io/actions.not-deployed: >-
+      {"type":"fixed-response","fixedResponseConfig":{"contentType":"text/plain","statusCode":"503","messageBody":"Collector.shop : deploiement en cours"}}
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: not-deployed
+                port: {name: use-annotation}

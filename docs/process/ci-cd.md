@@ -43,7 +43,7 @@ flowchart TD
     tvm[Trivy sur les images<br/>bloquant]
     ecr[Push dans ECR<br/>tag = SHA du commit de main]
     helm[Déploiement Helm sur EKS<br/>--atomic --wait]
-    smoke[Smoke test HTTPS<br/>/health, /metrics]
+    smoke[Smoke test HTTPS<br/>version, catalogue, 401]
     zap[OWASP ZAP baseline]
     k6[k6<br/>optionnel, déclenchement manuel]
     bldm --> tvm --> ecr --> helm --> smoke --> zap
@@ -100,8 +100,8 @@ Les étapes 3 à 10 s'exécutent dans des jobs parallèles quand elles sont ind�
 | 11 | **Rebuild des images** Docker depuis le commit de `main` (voir la remarque ci-dessous) | Fusion | Échec de build | IQ3 (surface de l'image) | **En place** (`cd.yml`, job `push-images`, S2-08) |
 | 12 | **Trivy** sur les images rebuildées (mêmes options qu'à l'étape 9) | Après l'étape 11 | CRITICAL ou HIGH avec correctif disponible : **rien n'est poussé dans ECR** | IQ3 | **En place** (S2-08) |
 | 13 | **Push dans ECR**, tag = SHA du commit de `main` | Après l'étape 12 | Échec d'authentification AWS (identifiants du lab expirés, message d'erreur explicite), échec de poussée | | **En place** (S2-08) : secrets de l'environment GitHub `production` (branche `main` seulement) ; étiquettes ECR immuables, une relance sur le même commit ne repousse pas |
-| 14 | **Déploiement Helm sur EKS** (`helm upgrade --install --atomic --wait`, valeurs par environnement) | Après l'étape 13 | Pods non prêts dans le délai (sondes), retour arrière automatique | IQ4 (disponibilité) | **À faire** (S3-07 pour les charts, S2-08 pour le job) |
-| 15 | **Smoke test** : requêtes HTTPS sur `/health` de chaque service et sur le catalogue public, vérification du certificat | Après l'étape 14 | Statut ≠ 200, certificat invalide | IQ4 | **À faire** (S2-08) |
+| 14 | **Déploiement Helm sur EKS** (`helm upgrade --install --atomic --wait`, valeurs par environnement) | Après l'étape 13 | Pods non prêts dans le délai (sondes), retour arrière automatique | IQ4 (disponibilité) | **En place** (`cd.yml`, job `deploy`, `scripts/deploy-apps.sh`, S3-07) ; à valider sur le cluster à la prochaine session |
+| 15 | **Smoke test** HTTPS par l'ALB : front, Keycloak, version (SHA) de chaque service, catalogue public, 401 sans jeton, redirection HTTP → HTTPS, certificat attendu | Après l'étape 14 | Code ou version inattendus, certificat différent de celui d'ACM | IQ4 | **En place** (`scripts/smoke-test.sh`, S3-07) ; à valider sur le cluster à la prochaine session |
 | 16 | **OWASP ZAP baseline** sur l'URL déployée | Après l'étape 15 | Alerte de niveau élevé non justifiée | IQ3 (DAST) | **À faire** (S2-08 / S3) |
 | 17 | **k6** : scénario de charge versionné dans `tests/load/` | Manuel (`workflow_dispatch`) et démonstration | `thresholds` dépassés (p95 > 800 ms ou erreurs ≥ 1 %) | IQ4 | **À faire** (S4-01), optionnel en CI |
 
@@ -111,7 +111,7 @@ Les étapes 3 à 10 s'exécutent dans des jobs parallèles quand elles sont ind�
 
 Terraform n'est pas lancé automatiquement. Le job `terraform` de la CI (depuis S2-01) vérifie seulement le code des deux racines, sans accès AWS : `terraform fmt -check`, `terraform validate` (init sans backend) et `tflint`. Il fait partie des vérifications requises de `main` depuis S2-08.
 
-Dans le Learner Lab, l'infrastructure est créée au début de chaque session et détruite à la fin ([ADR-0004](../adr/0004-learner-lab.md)). `terraform plan` peut s'exécuter en PR (lecture seule) ; **`apply` et `destroy` restent des actions manuelles** décidées par l'utilisateur. Le job de déploiement vérifie d'abord que le cluster existe (`aws eks describe-cluster`) et se termine proprement avec un message explicite sinon, pour qu'une session sans infrastructure ne fasse pas échouer la fusion.
+Dans le Learner Lab, l'infrastructure est créée au début de chaque session et détruite à la fin ([ADR-0004](../adr/0004-learner-lab.md)). `terraform plan` peut s'exécuter en PR (lecture seule) ; **`apply` et `destroy` restent des actions manuelles** décidées par l'utilisateur. Le job de déploiement vérifie d'abord que le cluster existe (`aws eks list-clusters`) et que la plateforme est installée, et se termine proprement avec un message explicite sinon, pour qu'une session sans infrastructure ne fasse pas échouer la fusion.
 
 ## 4. Accès du pipeline à AWS
 
@@ -129,13 +129,14 @@ Cet écart est traité dans le [plan de remédiation](../remediation/README.md).
 **En place** (`.github/workflows/ci.yml`, `.github/workflows/cd.yml`, `.github/dependabot.yml`, `sonar-project.properties`, `.trivyignore.yaml`, `scripts/setup-branch-protection.sh`) :
 
 - CI : `commitlint`, `secrets-scan` (gitleaks), `lint-test-build` (`npm ci`, lint, tests avec couverture, build, typage), `sonarcloud` (quality gate bloquante), `images` (build + Trivy des 3 images), `trivy-config` (Terraform et manifestes), `terraform` (fmt, validate, tflint) ;
-- CD : rebuild, rescan Trivy et push ECR des 3 images après une CI verte sur `main` ;
+- `helm` (CI) : lint et rendu du chart pour chaque composant, validation des schémas Kubernetes (kubeconform), shellcheck des scripts ;
+- CD : rebuild, rescan Trivy et push ECR des 3 images après une CI verte sur `main`, puis déploiement Helm et smoke test si le cluster de la session existe ;
 - CodeQL en **configuration par défaut de GitHub** (langages `actions` et `javascript-typescript`, analyse hebdomadaire), sans fichier workflow dans le dépôt ;
 - actions tierces de sécurité (Trivy, SonarQube) **épinglées par SHA de commit** : en mars 2026, la quasi-totalité des étiquettes de `aquasecurity/trivy-action` ont été réécrites vers un code malveillant (CVE-2026-33634). Les actions GitHub, AWS et HashiCorp restent référencées par version majeure, mises à jour par Dependabot ;
 - permissions limitées à `contents: read` (plus `security-events: write` pour publier les rapports Trivy), annulation des exécutions redondantes (`concurrency`) ;
 - Dependabot sur npm, GitHub Actions, Docker et Terraform ; versions majeures de TypeScript, ESLint, `@types/node` et de l'image Node ignorées jusqu'au rendu (décision du 14/12/2026).
 
-**Vérifications requises de `main`** (`scripts/setup-branch-protection.sh`, à relancer par l'utilisateur) : `commitlint`, `secrets-scan`, `lint-test-build`, `sonarcloud`, `images (web-app)`, `images (catalog-service)`, `images (notification-service)`, `trivy-config`, `terraform`, `CodeQL`.
+**Vérifications requises de `main`** (`scripts/setup-branch-protection.sh`, à relancer par l'utilisateur) : `commitlint`, `secrets-scan`, `lint-test-build`, `sonarcloud`, `images (web-app)`, `images (catalog-service)`, `images (notification-service)`, `trivy-config`, `terraform`, `helm`, `CodeQL`.
 
 **Mise en place de SonarCloud (une fois, par l'utilisateur)** : se connecter à sonarcloud.io avec GitHub, importer le dépôt (organisation `melandry27`, projet `Melandry27_collector-shop`), **désactiver l'analyse automatique** (Administration → Analysis Method), générer un jeton et l'enregistrer comme secret `SONAR_TOKEN` dans les secrets **Actions** et **Dependabot** du dépôt (sinon les PR Dependabot échouent au job `sonarcloud`).
 
@@ -144,7 +145,8 @@ Cet écart est traité dans le [plan de remédiation](../remediation/README.md).
 | Sujet | Détail | Carte |
 |---|---|---|
 | Tests d'intégration | Job Testcontainers (Docker est disponible sur `ubuntu-latest`), avec les premiers tests | S3-06 |
-| Déploiement Helm, smoke test, ZAP | Jobs à ajouter à `cd.yml` après `push-images` | S3-07 |
+| Première exécution du job `deploy` | À valider sur le cluster pendant la prochaine session du lab | S3-07 |
+| OWASP ZAP | Job à ajouter après le smoke test | S4-02 |
 | k6 | Scénario et job manuel | S4-01 |
 | Alerte Dependabot `minimatch` (faible, dépendance de développement) | `@nestjs/cli` fixe `minimatch@11.0.9` ; forcer la version corrigée casse `nest build`. En attente d'une version corrigée de `@nestjs/cli` | Suivi |
 | Mesure des indicateurs | Relevés de fin de sprint dans [indicateurs-qualite.md](indicateurs-qualite.md) | Chaque sprint |

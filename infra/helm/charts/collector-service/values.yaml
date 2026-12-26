@@ -1,0 +1,54 @@
+# Valeurs par défaut communes. Chaque composant les complète dans infra/helm/values/<composant>.yaml.
+# Le nom de la release Helm est le nom du composant (Deployment, Service, Ingress, label app.kubernetes.io/name).
+# Aucun secret ici : les Secrets sont créés par External Secrets Operator ou par scripts/deploy-platform.sh.
+
+image:
+  registry: ""          # <compte>.dkr.ecr.us-east-1.amazonaws.com, passé au déploiement
+  tag: ""               # SHA du commit de main, passé au déploiement (étiquettes ECR immuables)
+
+replicaCount: 2
+
+containerPort: 3000
+# UID numérique exigé par runAsNonRoot : les images déclarent USER node (1000) ou 101 (nginx).
+runAsUser: 1000
+
+# Variables non secrètes, puis Secrets injectés en entier (envFrom).
+env: {}
+envFromSecrets: []
+
+probes:
+  readinessPath: /health
+  livenessPath: /health/live
+  # Démarrage : migrations TypeORM comprises (30 x 5 s au plus avant redémarrage).
+  startupFailureThreshold: 30
+
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 256Mi}
+
+# Volumes emptyDir : la racine du conteneur est en lecture seule.
+writablePaths:
+  - {name: tmp, path: /tmp}
+
+ingress:
+  path: /
+  # Ordre d'évaluation dans l'ALB partagé : Keycloak (10), API, puis le front (« /* » capte tout).
+  order: 100
+  groupName: collector
+  certificateArn: ""     # passé au déploiement (certificat auto-signé importé dans ACM)
+
+serviceMonitor:
+  enabled: false
+  path: /metrics
+  interval: 15s
+
+networkPolicy:
+  enabled: true
+  # Plage du VPC (infra/terraform/environments/dev, vpc_cidr) : ALB en entrée, RDS en sortie.
+  vpcCidr: 10.20.0.0/16
+  egress:
+    postgres: false
+    rabbitmq: false
+    keycloak: false
+    # S3 (HTTPS) et métadonnées de l'instance (identifiants LabRole) : catalog-service seulement.
+    aws: false
