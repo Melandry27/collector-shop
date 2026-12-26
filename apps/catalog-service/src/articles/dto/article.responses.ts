@@ -76,3 +76,18 @@ export class SellerArticle {
   @ApiProperty({ format: 'date-time' })
   updatedAt!: string;
 }
+
+/** Article complet pour son vendeur : de quoi préremplir le formulaire de correction. */
+export class SellerArticleDetail extends SellerArticle {
+  @ApiProperty()
+  description!: string;
+
+  @ApiProperty()
+  categoryId!: string;
+
+  @ApiProperty()
+  shippingCents!: number;
+
+  @ApiProperty({ type: [String], description: 'Références des photos, dans l’ordre d’affichage' })
+  photoKeys!: string[];
+}

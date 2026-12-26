@@ -18,10 +18,10 @@ Contraintes :
 
 Les photos sont stockées dans un **bucket S3 privé**, et le navigateur les envoie **directement dans S3** avec une **URL pré-signée** délivrée par `catalog-service`.
 
-1. Le vendeur authentifié demande une URL d'envoi en indiquant le type et la taille du fichier (`POST /photo-uploads`).
-2. `catalog-service` vérifie le rôle vendeur, le type (JPEG, PNG ou WebP) et la taille (5 Mo au plus), génère lui-même la clé de l'objet (`photos/<identifiant du vendeur>/<UUID>`) et renvoie une URL `PUT` valable quelques minutes, signée pour ce type de contenu et cette taille.
+1. Le vendeur authentifié demande une URL d'envoi en indiquant le type et la taille du fichier (`POST /api/catalog/photos/upload-urls`).
+2. `catalog-service` vérifie le rôle vendeur, le type (JPEG, PNG ou WebP) et la taille (5 Mo au plus), génère lui-même la clé de l'objet (`photos/<identifiant du vendeur>/<UUID>.<extension>`) et renvoie une URL `PUT` valable quelques minutes, signée pour ce type de contenu, cette taille et l'étiquette `status=pending`.
 3. Le navigateur envoie le fichier sur cette URL ; il ne transite ni par l'ALB ni par les pods.
-4. À la soumission de l'article (1 à 5 photos), le contrôle automatique vérifie que chaque objet existe et respecte les règles (`HeadObject`) ; sinon le motif `MISSING_PHOTO` s'applique.
+4. À la soumission de l'article (1 à 5 photos), le contrôle automatique vérifie que chaque objet existe et respecte les règles (`HeadObject`) ; sinon le motif `MISSING_PHOTO` s'applique. Une fois l'article enregistré, l'étiquette `status=pending` est retirée des photos rattachées (et remise sur celles qu'une correction a remplacées).
 5. L'affichage utilise des URL `GET` pré-signées de courte durée ; le bucket n'est jamais public.
 
 Configuration du bucket : blocage de tout accès public, chiffrement SSE-S3, CORS limité à l'origine de l'application et aux méthodes `PUT` et `GET`, règle de cycle de vie qui supprime les objets jamais rattachés à un article. Le bucket fait partie du **socle Terraform conservé entre les sessions**, pour que les photos de démonstration survivent au `terraform destroy` de l'environnement.

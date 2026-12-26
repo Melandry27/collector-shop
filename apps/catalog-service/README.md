@@ -18,9 +18,11 @@ Préfixe `/api/catalog` ; contrat OpenAPI servi par le service sur `/api/catalog
 | `GET /categories` | public | Catégories (formulaire de publication, centres d'intérêt) |
 | `GET /articles?categoryId=&page=&pageSize=` | public | Articles publiés, les plus récents d'abord, sans données du vendeur (US-05) |
 | `GET /articles/:id` | public | Détail d'un article publié ; 404 sinon |
-| `POST /photos/upload-urls` | vendeur | URL pré-signée d'envoi direct vers S3 : JPEG, PNG ou WebP de 5 Mo au plus, type et taille signés ; 400 hors règles |
+| `POST /photos/upload-urls` | vendeur | URL pré-signée d'envoi direct vers S3 : JPEG, PNG ou WebP de 5 Mo au plus, type, taille et étiquette `status=pending` signés ; 400 hors règles |
 | `POST /articles` | vendeur | Soumission d'un article (0 à 5 photos de ce vendeur) ; 201 `{ id, status, reasons }` |
 | `GET /me/articles` | vendeur | Articles du vendeur connecté, avec statut et motifs |
+| `GET /me/articles/:id` | vendeur | Article complet (description, catégorie, prix, `photoKeys`, motifs) pour le formulaire de correction ; 404 si inexistant ou d'un autre vendeur |
+| `PUT /me/articles/:id` | vendeur | Correction et nouvelle soumission d'un article `REFUSED` (même corps que `POST /articles`) : contrôle rejoué, 200 `{ id, status, reasons }` ; 409 si l'article n'est pas refusé |
 | Événements émis | — | `article.publie` (article publié), `article.refuse` (motifs) : écrits dans la table `outbox_event` dans la transaction de l'article, publiés sur l'exchange `collector.events` par le relais de l'outbox (S3-04) |
 | Données | — | PostgreSQL : `category`, `shop`, `article`, `article_photo`, `price_history`, `outbox_event` (migrations TypeORM) |
 | Métriques métier | public | `catalog_article_control_total{status}`, `catalog_article_control_reasons_total{reason}`, `catalog_outbox_pending_events`, `catalog_outbox_published_total`, `rabbitmq_connected` sur `/metrics` |
