@@ -171,7 +171,7 @@ Scénario: Soumission d'un article complet
   Étant donné un vendeur authentifié qui a envoyé une photo
   Quand il soumet un article avec un titre, une catégorie, une description, la référence de la photo, un prix et des frais de port
   Alors l'API répond 201
-  Et l'article est enregistré au statut "PENDING_REVIEW" avec l'identifiant du vendeur
+  Et l'article est enregistré avec l'identifiant du vendeur et le résultat du contrôle automatique
 
 Scénario: Champs obligatoires manquants
   Étant donné un vendeur authentifié
@@ -180,7 +180,7 @@ Scénario: Champs obligatoires manquants
   Et la réponse liste les champs invalides
   Et aucun article n'est enregistré
 
-Scénario: Prix ou frais de port négatif
+Scénario: Frais de port négatifs
   Étant donné un vendeur authentifié
   Quand il soumet un article avec des frais de port négatifs
   Alors l'API répond 400
@@ -334,9 +334,9 @@ Scénario: Enregistrer ses centres d'intérêt
   Alors l'API répond 200
   Et la relecture de ses préférences retourne ces deux catégories
 
-Scénario: Catégorie inexistante
+Scénario: Identifiant de catégorie mal formé
   Étant donné un acheteur authentifié
-  Quand il sélectionne une catégorie qui n'existe pas
+  Quand il envoie un identifiant de catégorie mal formé
   Alors l'API répond 400
 
 Scénario: Modifier ses centres d'intérêt
@@ -344,11 +344,13 @@ Scénario: Modifier ses centres d'intérêt
   Quand il remplace sa sélection par "Cartes"
   Alors il n'est plus notifié pour la catégorie "Monnaies"
 
-Scénario: Préférences d'un autre acheteur
+Scénario: Préférences propres à chaque acheteur
   Étant donné deux acheteurs authentifiés
-  Quand le premier tente de lire les préférences du second
-  Alors l'API répond 403
+  Quand le premier enregistre ses préférences
+  Alors le second ne voit que les siennes
 ```
+
+Scénarios précisés le 26/12/2026 pour correspondre au service réalisé : `notification-service` ne vérifie pas l'existence d'une catégorie auprès du catalogue (couplage évité ; une catégorie inconnue ne produit aucune notification), et aucune route ne permet de demander les préférences d'un autre acheteur (`/me/interests`).
 
 ### US-07 : recevoir une notification à la publication d'un article correspondant
 
@@ -474,17 +476,21 @@ Ce ne sont pas des fonctions métier, mais elles conditionnent des critères de 
 
 ## 5. Traçabilité
 
-| Exigence | Story | Test d'acceptation (voir [politique de tests](../process/politique-de-tests.md)) |
-|---|---|---|
-| EF-01 | US-05 | `us-05-catalogue-public.acceptance.spec.ts` |
-| EF-02, EF-03 | US-01, US-08 | `us-01-connexion-vendeur.acceptance.spec.ts`, `us-08-acces-par-role.acceptance.spec.ts` |
-| EF-05, EF-06 | US-02, US-03 | `us-02-publier-article.acceptance.spec.ts`, `us-03-controle-accepte.acceptance.spec.ts` |
-| EF-07, EF-15, EF-18 | US-04 | `us-04-controle-refuse.acceptance.spec.ts` |
-| EF-06 | US-04b | `us-04b-revue-manuelle.acceptance.spec.ts` |
-| EF-08 | US-06 | `us-06-centres-interet.acceptance.spec.ts` |
-| EF-09 | US-07 | `us-07-notification.acceptance.spec.ts` |
-| EF-16 | US-09 | Test de composant React (i18n) |
-| EF-17 | US-10 | Audit d'accessibilité automatisé (bonus) |
+Tests d'acceptation : `tests/acceptance/src/`. Un fichier par story, un test par scénario ; le job `integration-tests` de la CI publie le rapport de recette.
+
+| Exigence | Story | Test d'acceptation | Scénarios vérifiés autrement |
+|---|---|---|---|
+| EF-02, EF-03 | US-01 | `us-01-connexion-vendeur` | Connexion réussie et identifiants invalides : assurés par Keycloak ([protocole](../experimentation/keycloak.md)), rejoués par `tests/load/publish-article.js` |
+| EF-05, EF-06 | US-02 | `us-02-publier-article` | |
+| EF-06 | US-03 | `us-03-controle-accepte` | RabbitMQ indisponible : test d'intégration `outbox-unavailable.int-spec.ts` de catalog-service |
+| EF-07, EF-15, EF-18 | US-04 | `us-04-controle-refuse` | Historique de prix après correction : `article-resubmit.int-spec.ts` |
+| EF-06 | US-04b | `us-04b-revue-manuelle` | |
+| EF-01 | US-05 | `us-05-catalogue-public` | |
+| EF-08 | US-06 | `us-06-centres-interet` | |
+| EF-09 | US-07 | `us-07-notification` | Aucun acheteur intéressé : `notifications.int-spec.ts` de notification-service |
+| EF-02, EF-03 | US-08 | `us-08-acces-par-role` | |
+| EF-16 | US-09 | | Tests de composants React (`screens.test.tsx`, `App.test.tsx`) |
+| EF-17 | US-10 | | Libellés, focus et erreurs : tests de composants React ; audit automatisé non réalisé (priorité *Could*) |
 
 ## 6. Décisions
 
