@@ -7,7 +7,7 @@ Carte S4-04 · Critère **C8** (plan priorisé sur les risques critiques, au moi
 ## 1. Synthèse
 
 - **Aucune vulnérabilité critique ou haute connue** dans le code, les dépendances de production et les images (section 2).
-- **Quatre risques critiques** subsistent, et aucun ne vient du code : droits AWS partagés par tous les composants, certificat sans autorité de confiance, absence de limitation de débit, base sans sauvegarde. Les trois quarts sont imposés par le Learner Lab ou son budget ([ADR-0004](../adr/0004-learner-lab.md)).
+- **Quatre risques critiques** subsistent, et aucun ne vient du code : droits AWS partagés par tous les composants, certificat sans autorité de confiance, absence de limitation de débit, base sans sauvegarde. Tous viennent du cadre du POC : Learner Lab, pas de nom de domaine, infrastructure détruite à chaque session ([ADR-0004](../adr/0004-learner-lab.md)).
 - **Avant toute ouverture au public** : les 8 actions de priorité 1, estimées à **15 jours** de travail (section 5).
 
 ## 2. Ce que disent les tests et les métriques
@@ -18,7 +18,7 @@ Carte S4-04 · Critère **C8** (plan priorisé sur les risques critiques, au moi
 | **Trivy**, configuration | Terraform, Helm, manifestes | 0 HIGH ou CRITICAL non justifié ; 5 écarts acceptés ([.trivyignore.yaml](../../.trivyignore.yaml)) | Risques R1, R8 et R11 |
 | **npm audit** | Dépendances de production | 0 vulnérabilité | |
 | **npm audit, Dependabot** | Dépendances de développement | `minimatch` par `@nestjs/cli`, niveau faible | Suivi : la version corrigée casse `nest build` |
-| **SonarCloud** | Code des services et du front | Quality gate passée, 0 nouveau problème, 0 point sensible sur la dernière analyse | |
+| **SonarCloud** | Code des services et du front | Quality gate passée sur `main` et sur chaque PR du 26/12 | |
 | **CodeQL** | JavaScript, TypeScript, workflows | 1 alerte réelle le 17/12 (ReDoS sur la détection d'e-mails), **corrigée** | Répétitions bornées et test de temps d'exécution |
 | **gitleaks** | Historique complet | 0 secret | |
 | **OWASP ZAP** | Application complète, en local | 1 alerte moyenne et 2 faibles, puis **0 moyenne et 1 faible** après correction ([détail](../../tests/security/README.md)) | HSTS lié au certificat : risque R2 |
@@ -66,24 +66,24 @@ Les contrôles de déploiement (Pod Security, NetworkPolicy, External Secrets) s
 ```mermaid
 quadrantChart
   title Criticité (haut) et effort de correction (droite)
-  x-axis Effort faible --> Effort élevé
-  y-axis Criticité moindre --> Criticité forte
-  quadrant-1 À planifier tout de suite
-  quadrant-2 À faire en premier
-  quadrant-3 Au fil de l'eau
-  quadrant-4 À arbitrer
-  R1: [0.62, 0.95]
-  R2: [0.12, 0.90]
+  x-axis "Effort faible" --> "Effort élevé"
+  y-axis "Criticité moindre" --> "Criticité forte"
+  quadrant-1 "À planifier tout de suite"
+  quadrant-2 "À faire en premier"
+  quadrant-3 "Au fil de l'eau"
+  quadrant-4 "À arbitrer"
+  R1: [0.66, 0.88]
+  R2: [0.10, 0.86]
   R3: [0.42, 0.86]
-  R4: [0.22, 0.95]
+  R4: [0.24, 0.88]
   R5: [0.82, 0.70]
   R6: [0.24, 0.62]
   R7: [0.40, 0.60]
   R8: [0.14, 0.66]
   R9: [0.60, 0.64]
-  R10: [0.08, 0.44]
-  R11: [0.72, 0.46]
-  R12: [0.50, 0.38]
+  R10: [0.10, 0.38]
+  R11: [0.72, 0.38]
+  R12: [0.58, 0.30]
   R13: [0.16, 0.20]
 ```
 
