@@ -10,6 +10,7 @@ export const DATABASE_SETTING_KEYS = [
   'DB_NAME',
   'DB_SSL_MODE',
   'DB_SSL_CA_FILE',
+  'DB_POOL_MAX',
   'DB_MIGRATIONS',
 ] as const;
 
@@ -60,7 +61,6 @@ export function createPostgresOptions(settings: DatabaseSettings, schema: Databa
     migrationsTransactionMode: 'each',
     synchronize: false,
     logging: ['error', 'migration'],
-    // Taille du pool par réplica : RDS db.t3.micro accepte environ 80 connexions pour tous les services.
-    extra: { max: 10 },
+    extra: { max: settings.DB_POOL_MAX },
   };
 }

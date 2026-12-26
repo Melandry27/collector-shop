@@ -1,4 +1,4 @@
-# ConfigMap du dashboard, importé par le sidecar de Grafana (label grafana_dashboard=1).
+# ConfigMaps des dashboards, importés par le sidecar de Grafana (label grafana_dashboard=1).
 # Application : kubectl apply -k infra/platform/monitoring/dashboards
 namespace: monitoring
 generatorOptions:
@@ -9,3 +9,6 @@ configMapGenerator:
   - name: dashboard-collector-overview
     files:
       - collector-overview.json
+  - name: dashboard-collector-scaling
+    files:
+      - collector-scaling.json
