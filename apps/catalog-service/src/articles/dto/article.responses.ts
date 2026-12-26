@@ -90,4 +90,7 @@ export class SellerArticleDetail extends SellerArticle {
 
   @ApiProperty({ type: [String], description: 'Références des photos, dans l’ordre d’affichage' })
   photoKeys!: string[];
+
+  @ApiProperty({ type: [String], description: 'URL de lecture temporaires, dans le même ordre que photoKeys' })
+  photoUrls!: string[];
 }

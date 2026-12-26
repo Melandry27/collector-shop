@@ -63,6 +63,7 @@ describe('correction d’un article refusé', () => {
       priceCents: 2500,
       shippingCents: 300,
       photoKeys: first.photoKeys,
+      photoUrls: [expect.stringContaining(first.photoKeys[0]!)],
       status: 'REFUSED',
       reasons: ['CONTACT_INFO_IN_DESCRIPTION'],
       updatedAt: expect.any(String),

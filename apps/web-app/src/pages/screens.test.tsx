@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { ApiContext } from '../api/api-context';
 import { ApiError, type Api } from '../api/client';
-import type { ArticleDetail, ReviewResult } from '../api/types';
+import type { ArticleDetail, ReviewResult, SellerArticleDetail } from '../api/types';
 import { fakeAuth, renderWithAuth } from '../auth/test-utils';
 import type { Role } from '../auth/roles';
 import i18n from '../i18n';
@@ -20,6 +20,20 @@ const article: ArticleDetail = {
   description: 'Argent, bon état.',
 };
 
+const refused: SellerArticleDetail = {
+  id: 'a2',
+  title: 'Médaille',
+  description: 'Appelez le 06 12 34 56 78',
+  categoryId: 'coins',
+  priceCents: 4550,
+  shippingCents: 300,
+  photoKeys: ['k1', 'k2'],
+  photoUrls: ['https://photos.test/k1.jpg', 'https://photos.test/k2.jpg'],
+  status: 'REFUSED',
+  reasons: ['CONTACT_INFO_IN_DESCRIPTION'],
+  updatedAt: '2026-12-15T10:00:00Z',
+};
+
 function fakeApi(overrides: Partial<Api> = {}): Api {
   return {
     categories: vi.fn(async () => [{ id: 'coins', name: 'Monnaies' }]),
@@ -28,6 +42,8 @@ function fakeApi(overrides: Partial<Api> = {}): Api {
     uploadPhoto: vi.fn(async () => 'key-1'),
     submitArticle: vi.fn(async (): Promise<ReviewResult> => ({ id: 'a9', status: 'PUBLISHED', reasons: [] })),
     myArticles: vi.fn(async () => []),
+    myArticle: vi.fn(async () => refused),
+    resubmitArticle: vi.fn(async (): Promise<ReviewResult> => ({ id: 'a2', status: 'PUBLISHED', reasons: [] })),
     interests: vi.fn(async () => ({ categoryIds: [] })),
     saveInterests: vi.fn(async () => undefined),
     notifications: vi.fn(async () => []),
@@ -127,6 +143,9 @@ describe('mes articles', () => {
     expect(screen.getByText('En revue')).toBeInTheDocument();
     expect(screen.getByText('Une photo est manquante ou illisible.')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Médaille' })).not.toBeInTheDocument();
+    // Seul l'article refusé peut être corrigé.
+    expect(screen.getAllByText('Corriger')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Corriger Médaille' })).toHaveAttribute('href', '/seller/articles/a2/edit');
   });
 
   it('traduit les motifs en anglais (US-09)', async () => {
@@ -319,7 +338,7 @@ describe('publication', () => {
 
   it('affiche les motifs de refus et conserve la saisie pour corriger', async () => {
     const submitArticle = vi.fn(async (): Promise<ReviewResult> => ({ id: 'a9', status: 'REFUSED', reasons: ['CONTACT_INFO_IN_DESCRIPTION', 'ABNORMAL_PRICE'] }));
-    await ready(fakeApi({ submitArticle }));
+    const api = await ready(fakeApi({ submitArticle }));
     select(file('p.png', 'image/png'));
     await screen.findByText('Envoyée');
     fill();
@@ -327,6 +346,11 @@ describe('publication', () => {
     expect(await screen.findByText('La description contient une adresse e-mail ou un numéro de téléphone.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Corriger et soumettre à nouveau' }));
     expect(screen.getByLabelText('Titre')).toHaveValue('Pièce');
+
+    // Non-régression : la 2e soumission corrige l'article a9 ; en créer un autre échouait (photo déjà rattachée).
+    submit();
+    await waitFor(() => expect(api.resubmitArticle).toHaveBeenCalledWith('a9', expect.objectContaining({ photoKeys: ['key-1'] })));
+    expect(submitArticle).toHaveBeenCalledTimes(1);
   });
 
   it('annonce une mise en revue', async () => {
@@ -356,5 +380,59 @@ describe('publication', () => {
   it('signale une panne du chargement des catégories', async () => {
     open('/seller/new', fakeApi({ categories: vi.fn(async () => Promise.reject(new ApiError(0))) }), 'seller');
     expect(await screen.findByText('Le chargement a échoué')).toBeInTheDocument();
+  });
+});
+
+describe('correction d’un article refusé', () => {
+  const edit = (api = fakeApi()) => {
+    open('/seller/articles/a2/edit', api, 'seller');
+    return api;
+  };
+
+  it('préremplit le formulaire, rappelle les motifs et soumet la correction', async () => {
+    const api = edit();
+    expect(await screen.findByLabelText('Titre')).toHaveValue('Médaille');
+    expect(screen.getByLabelText('Prix (€)')).toHaveValue('45,50');
+    expect(screen.getByRole('img', { name: 'Aperçu de Photo 2' })).toHaveAttribute('src', refused.photoUrls[1]);
+    expect(screen.getByText('La description contient une adresse e-mail ou un numéro de téléphone.')).toBeInTheDocument();
+    await screen.findByRole('option', { name: 'Monnaies' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retirer Photo 1' }));
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Bel état' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Soumettre l’annonce' }));
+    expect(await screen.findByRole('heading', { name: 'Votre article est en vente' })).toBeInTheDocument();
+    expect(api.resubmitArticle).toHaveBeenCalledWith('a2', {
+      title: 'Médaille',
+      description: 'Bel état',
+      categoryId: 'coins',
+      priceCents: 4550,
+      shippingCents: 300,
+      photoKeys: ['k2'],
+    });
+    expect(api.submitArticle).not.toHaveBeenCalled();
+  });
+
+  it('explique qu’un article publié entre-temps ne se corrige plus (409)', async () => {
+    edit(fakeApi({ resubmitArticle: vi.fn(async () => Promise.reject(new ApiError(409))) }));
+    await screen.findByRole('option', { name: 'Monnaies' });
+    fireEvent.click(screen.getByRole('button', { name: 'Soumettre l’annonce' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('n’est pas refusé');
+  });
+
+  it.each([
+    ['déjà publié', { myArticle: vi.fn(async () => ({ ...refused, status: 'PUBLISHED' as const })) }, 'Cet article n’est pas refusé'],
+    ['d’un autre vendeur', { myArticle: vi.fn(async () => Promise.reject(new ApiError(404))) }, 'ne vous appartient pas'],
+    ['illisible', { myArticle: vi.fn(async () => Promise.reject(new ApiError(0))) }, 'Le chargement a échoué'],
+  ])('n’ouvre pas le formulaire pour un article %s', async (_case, overrides, message) => {
+    edit(fakeApi(overrides));
+    expect(await screen.findByText(message, { exact: false })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Titre')).not.toBeInTheDocument();
+  });
+
+  it('traduit les catégories d’après leur identifiant', async () => {
+    edit(fakeApi({ categories: vi.fn(async () => [{ id: 'montres', name: 'Montres' }]) }));
+    await screen.findByRole('option', { name: 'Montres' });
+    await i18n.changeLanguage('en');
+    expect(await screen.findByRole('option', { name: 'Watches' })).toBeInTheDocument();
   });
 });
