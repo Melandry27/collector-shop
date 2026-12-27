@@ -21,7 +21,7 @@ export default tseslint.config(
   },
   // Services NestJS et paquets partagés (Node.js)
   {
-    files: ['apps/catalog-service/**/*.ts', 'apps/notification-service/**/*.ts', 'packages/**/*.ts'],
+    files: ['apps/catalog-service/**/*.ts', 'apps/notification-service/**/*.ts', 'packages/**/*.ts', 'tests/acceptance/**/*.ts'],
     languageOptions: {
       globals: globals.node,
     },

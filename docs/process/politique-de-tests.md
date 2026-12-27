@@ -30,7 +30,7 @@ flowchart TB
 |---|---|---|---|---|---|---|
 | **Unitaire** | Vérifier une règle isolée, sans réseau ni base | Vitest | Règles du contrôle automatique (photo, e-mail ou téléphone dans la description, prix anormal), appariement des centres d'intérêt, mapping des événements | Couverture du code de domaine ≥ 85 % (cible), ≥ 80 % sur le nouveau code (bloquant), voir IQ1 | PR, étape « Tests unitaires » | Développeur auteur du code ; relecture par le lead dev |
 | **Intégration** | Vérifier les interactions réelles entre un service et ses dépendances | Vitest, Supertest, Testcontainers (PostgreSQL, RabbitMQ, S3 simulé par RustFS) | Persistance de `catalog-service` (articles, motifs de refus), publication de `article.publie` sur l'exchange `collector.events`, consommation et idempotence dans `notification-service` | 100 % des tests passent ; aucun test ignoré sans justification | PR, étape « Tests d'intégration » | Développeur ; lead dev pour le contrat d'événements |
-| **Acceptation** | Prouver qu'une user story répond au besoin, scénario par scénario | Vitest + Supertest sur l'API, écrits à partir des scénarios Gherkin | Les 8 stories du POC : connexion vendeur, publication, acceptation, refus avec motif, catalogue public, centres d'intérêt, notification, 401 / 403 | Chaque scénario Gherkin de priorité *Must* est couvert et passe | PR, avec les tests d'intégration | Lead dev (rédaction avec le PO), développeur (implémentation) |
+| **Acceptation** | Prouver qu'une user story répond au besoin, scénario par scénario | Vitest + Supertest sur l'API, écrits à partir des scénarios Gherkin | Les 9 stories du POC vérifiables par l'API : connexion vendeur, publication, acceptation, refus avec motif, revue manuelle, catalogue public, centres d'intérêt, notification, 401 / 403 | Chaque scénario Gherkin de priorité *Must* est couvert et passe | PR, avec les tests d'intégration | Lead dev (rédaction avec le PO), développeur (implémentation) |
 | **Non-régression** | S'assurer qu'une modification ne casse pas l'existant | Toute la suite unitaire + intégration + acceptation rejouée ; test de contrat sur `packages/contracts` (compilation TypeScript du producteur et du consommateur contre les mêmes types) | Tout le monorepo | 0 échec ; tout bug corrigé est accompagné d'un test qui le reproduit | Chaque PR et chaque fusion sur `main` | Développeur auteur de la correction |
 | **Charge** | Mesurer le temps de réponse et le taux d'erreur, démontrer la montée en charge | k6 | Parcours « consulter le catalogue » (lecture) et « publier un article » (écriture) sur EKS | p95 ≤ 300 ms et erreurs < 0,1 % (cible) ; p95 > 800 ms ou erreurs ≥ 1 % (bloquant), voir IQ4 | Après déploiement, manuel en CI et en démonstration | Lead dev ; SRE à terme |
 | **Sécurité : secrets** | Empêcher la fuite de secrets | gitleaks | Historique complet du dépôt | 0 secret détecté | PR et `main` | Chaque contributeur ; lead dev pour les exceptions |
@@ -43,12 +43,14 @@ flowchart TB
 
 ## 3. Traçabilité entre stories et tests
 
-Convention : le nom du fichier de test reprend l'identifiant de la story, et chaque `describe` reprend le titre du scénario Gherkin. Ainsi `us-04-controle-refuse.acceptance.spec.ts` couvre tous les scénarios de la story US-04.
+Convention : le nom du fichier de test reprend l'identifiant de la story, et chaque test reprend le titre du scénario Gherkin. Ainsi `tests/acceptance/src/us-04-controle-refuse.acceptance.spec.ts` couvre la story US-04. Les scénarios vérifiés ailleurs (Keycloak, composants React) sont listés dans la [traçabilité du backlog](../backlog/user-stories.md).
+
+Les tests d'acceptation démarrent **les deux services compilés, dans deux processus**, reliés seulement par RabbitMQ, sur de vraies dépendances (PostgreSQL 17, RabbitMQ 4, stockage S3). Les photos sont réellement envoyées par URL pré-signée. Seul Keycloak est remplacé, par un émetteur de test qui publie sa JWKS en HTTP.
 
 | Story ([user-stories.md](../backlog/user-stories.md)) | Test d'acceptation | Tests unitaires associés |
 |---|---|---|
 | US-01 Connexion vendeur | Appel de l'API avec un jeton Keycloak valide / absent / expiré | Gardes d'authentification et de rôle |
-| US-02 Publier un article | Demande d'URL d'envoi (type, taille, nombre de photos), création d'un article, validation des champs obligatoires ; S3 simulé par LocalStack ou MinIO | Validation des DTO, règles d'envoi des photos |
+| US-02 Publier un article | Demande d'URL d'envoi (type, taille, nombre de photos), création d'un article, validation des champs obligatoires ; S3 simulé par RustFS | Validation des DTO, règles d'envoi des photos |
 | US-03 Contrôle accepte | Article valide → statut publié + événement `article.publie` | Règles d'acceptation |
 | US-04 Contrôle refuse | Un cas par motif de refus (photo absente ou non envoyée, coordonnées, prix) + événement `article.refuse` | Détection e-mail et téléphone, bornes de prix (0 €, 0,01 €, 10 000 €, 10 000,01 €) |
 | US-04b Revue manuelle | Prix > 10 × médiane de la catégorie → statut `MANUAL_REVIEW`, aucun événement | Calcul de la médiane, seuil de 5 articles publiés, priorité des motifs de refus |
@@ -108,4 +110,12 @@ Répartition des responsabilités (R : réalise, A : approuve, C : consulté, I 
 
 ## 8. Preuves pour le POC (critère C7)
 
-Au minimum **deux types de tests appliqués au POC et qui passent** : unitaires et intégration / acceptation dès le sprint 3, complétés par les tests de sécurité automatiques (gitleaks, Trivy, SonarCloud) et par le test de charge k6 en démonstration. À ce jour, aucun test applicatif n'existe : le code des services est ajouté en S2-07 ; cette politique est le référentiel contre lequel il sera écrit.
+État au 26/12/2026 :
+
+| Type | Nombre | Où |
+|---|---|---|
+| Unitaires et intégration | 202 : catalog-service 117, nest-common 48, notification-service 35, contracts 2 | `lint-test-build` |
+| Composants et logique du front | 136 (152 avec l'écran de correction d'un article) | `lint-test-build` |
+| Acceptation (scénarios Gherkin) | 52 | `integration-tests`, rapport de recette dans le résumé du job |
+| Sécurité | gitleaks, CodeQL, SonarCloud, Trivy | Chaque PR |
+| Dynamique (ZAP) et charge (k6) | Plans et scripts versionnés, essayés sur la pile locale | À exécuter sur EKS à la prochaine session |

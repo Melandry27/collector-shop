@@ -18,6 +18,7 @@ gh api -X PUT "repos/${REPO}/branches/main/protection" \
       "commitlint",
       "secrets-scan",
       "lint-test-build",
+      "integration-tests",
       "sonarcloud",
       "images (web-app)",
       "images (catalog-service)",
