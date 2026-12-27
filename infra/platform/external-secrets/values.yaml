@@ -1,1 +1,20 @@
-# Valeurs Helm de external-secrets (à compléter pendant le bac à sable). Aucun secret ici.
+# External Secrets Operator (chart external-secrets/external-secrets 2.15.0). Aucun secret ici.
+# Installation : scripts/deploy-platform.sh.
+#
+# POC : pas d'IRSA ni de Pod Identity dans le Learner Lab. Le SecretStore ne déclare donc aucune
+# authentification : l'opérateur utilise les droits du nœud (LabRole). Cible : un rôle IAM dédié,
+# limité à la lecture des secrets collector/*.
+
+installCRDs: true
+replicaCount: 1
+
+# Webhook de validation et contrôleur de certificats désactivés : mémoire des nœuds comptée,
+# et une seule version d'API servie (external-secrets.io/v1), donc aucune conversion.
+webhook: {create: false}
+certController: {create: false}
+crds:
+  conversion: {enabled: false}
+
+resources:
+  requests: {cpu: 10m, memory: 64Mi}
+  limits: {memory: 192Mi}

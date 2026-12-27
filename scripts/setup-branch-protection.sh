@@ -24,6 +24,7 @@ gh api -X PUT "repos/${REPO}/branches/main/protection" \
       "images (notification-service)",
       "trivy-config",
       "terraform",
+      "helm",
       "CodeQL"
     ]
   },

@@ -1,0 +1,17 @@
+# API du catalogue. Passés au déploiement (scripts/deploy-apps.sh) : OIDC_ISSUER (nom DNS de l'ALB,
+# qui change à chaque session) et S3_BUCKET_PHOTOS (suffixé par le compte AWS).
+containerPort: 3000
+env:
+  # Clés publiques lues par l'adresse interne : le certificat auto-signé de l'ALB n'est pas reconnu par les pods.
+  OIDC_JWKS_URI: http://keycloak-service.keycloak.svc:8080/auth/realms/collector/protocol/openid-connect/certs
+  DB_NAME: catalog
+  DB_SSL_MODE: require
+  S3_REGION: us-east-1
+envFromSecrets: [rds, rabbitmq]
+ingress:
+  path: /api/catalog
+  order: 20
+serviceMonitor:
+  enabled: true
+networkPolicy:
+  egress: {postgres: true, rabbitmq: true, keycloak: true, aws: true}

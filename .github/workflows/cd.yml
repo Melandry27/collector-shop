@@ -1,7 +1,8 @@
 # Pipeline CD (S2-08). Référence : docs/process/ci-cd.md, section 3.2.
 # Après une CI verte sur main : rebuild des images depuis le commit de main, rescan
 # Trivy, puis push dans ECR avec le SHA de main pour tag (étapes 11 à 13).
-# Le déploiement Helm, le smoke test et ZAP (étapes 14 à 16) viendront en S3-07.
+# Puis déploiement Helm sur EKS et smoke test HTTPS (étapes 14 et 15, S3-07), si le cluster de
+# la session existe. ZAP (étape 16) viendra en S4-02.
 name: CD
 
 on:
@@ -60,7 +61,8 @@ jobs:
 
       - name: Build de l'image depuis le commit de main
         run: |
-          docker build \
+          # Sans attestation buildx : son manifeste, illisible par le scan d'ECR, y apparaissait en échec.
+          docker build --provenance=false \
             -f apps/${{ matrix.app }}/Dockerfile \
             --build-arg APP_VERSION=${COMMIT_SHA} \
             -t ${REGISTRY}/${{ matrix.app }}:${COMMIT_SHA} .
@@ -94,3 +96,66 @@ jobs:
           docker logout "${REGISTRY}"
           echo "### ${{ matrix.app }}" >> "${GITHUB_STEP_SUMMARY}"
           echo "\`${REGISTRY}/${{ matrix.app }}:${COMMIT_SHA}\`" >> "${GITHUB_STEP_SUMMARY}"
+
+  deploy:
+    needs: push-images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ steps.helm.outputs.url }}
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+      CLUSTER_NAME: collector-dev
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT_SHA }}
+
+      # Entre deux sessions du lab, le cluster n'existe pas : les images sont poussées, rien n'est déployé.
+      - name: Vérifier que le cluster de la session existe
+        id: cluster
+        run: |
+          status="$(aws eks list-clusters --region "${AWS_REGION}" --query "contains(clusters, '${CLUSTER_NAME}')" --output text)"
+          if [ "${status}" != "True" ]; then
+            echo "::notice::Cluster ${CLUSTER_NAME} absent (hors session du Learner Lab) : déploiement ignoré."
+            echo "ready=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          aws eks update-kubeconfig --region "${AWS_REGION}" --name "${CLUSTER_NAME}"
+          if ! kubectl -n collector get ingress entry >/dev/null 2>&1; then
+            echo "::notice::Plateforme non installée (./scripts/deploy-platform.sh) : déploiement ignoré."
+            echo "ready=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          echo "ready=true" >> "${GITHUB_OUTPUT}"
+
+      - name: Déploiement Helm (atomique, retour arrière automatique)
+        id: helm
+        if: steps.cluster.outputs.ready == 'true'
+        run: ./scripts/deploy-apps.sh "${COMMIT_SHA}"
+
+      - name: Diagnostic en cas d'échec
+        if: failure() && steps.cluster.outputs.ready == 'true'
+        run: |
+          kubectl -n collector get pods,events --sort-by=.metadata.creationTimestamp | tail -40
+          for component in catalog-service notification-service web-app; do
+            echo "--- ${component}"
+            kubectl -n collector logs "deployment/${component}" --tail=30 || true
+          done
+
+      - name: Smoke test HTTPS
+        if: steps.cluster.outputs.ready == 'true'
+        env:
+          URL: ${{ steps.helm.outputs.url }}
+        run: |
+          set -o pipefail
+          # Certificat auto-signé de la session, lu dans ACM : curl vérifie que l'ALB présente bien celui-là.
+          arn="$(kubectl -n collector get ingress entry -o json |
+            jq -r '.metadata.annotations["alb.ingress.kubernetes.io/certificate-arn"]')"
+          aws acm get-certificate --region "${AWS_REGION}" --certificate-arn "${arn}" \
+            --query Certificate --output text > /tmp/alb.pem
+          CA_FILE=/tmp/alb.pem ./scripts/smoke-test.sh "${URL}" "${COMMIT_SHA}" | tee /tmp/smoke.txt
+          { echo "### Smoke test"; echo '```'; cat /tmp/smoke.txt; echo '```'; } >> "${GITHUB_STEP_SUMMARY}"

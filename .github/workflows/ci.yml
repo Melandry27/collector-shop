@@ -158,6 +158,8 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         env:
           TRIVY_IGNOREFILE: .trivyignore.yaml
+          # Valeurs obligatoires du chart, sans lesquelles Trivy ne peut pas le rendre.
+          TRIVY_HELM_SET: image.registry=registry.test,image.tag=test,ingress.certificateArn=test
         with:
           scan-type: config
           scan-ref: infra
@@ -192,3 +194,37 @@ jobs:
         run: |
           tflint --init --config "$(pwd)/.tflint.hcl"
           tflint --recursive --config "$(pwd)/.tflint.hcl"
+
+  # Charts Helm : lint, rendu de chaque composant et validation des schémas Kubernetes (S3-07).
+  # Les scripts de session et de déploiement sont vérifiés par shellcheck.
+  helm:
+    runs-on: ubuntu-latest
+    env:
+      KUBECONFORM_VERSION: v0.8.0
+      KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+    steps:
+      - uses: actions/checkout@v7
+      - name: Installer kubeconform (binaire vérifié par empreinte)
+        run: |
+          curl -sSfL -o /tmp/kubeconform.tar.gz \
+            "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  /tmp/kubeconform.tar.gz" | sha256sum --check
+          tar -xzf /tmp/kubeconform.tar.gz -C /tmp kubeconform
+      - name: Lint et validation des manifestes
+        run: |
+          set -o pipefail
+          schemas=(-strict -summary -schema-location default
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json')
+          for component in web-app catalog-service notification-service; do
+            echo "::group::${component}"
+            args=(infra/helm/charts/collector-service -f "infra/helm/values/${component}.yaml"
+              --set-string image.registry=registry.test --set-string image.tag=0000000
+              --set-string ingress.certificateArn=arn:aws:acm:us-east-1:000000000000:certificate/test)
+            helm lint --strict "${args[@]}"
+            helm template "${component}" "${args[@]}" --namespace collector | tee "/tmp/${component}.yaml"
+            /tmp/kubeconform "${schemas[@]}" "/tmp/${component}.yaml"
+            echo "::endgroup::"
+          done
+          /tmp/kubeconform "${schemas[@]}" infra/platform/collector/*.yaml
+      - name: Scripts (shellcheck)
+        run: shellcheck scripts/*.sh

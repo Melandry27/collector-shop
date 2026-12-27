@@ -1,0 +1,14 @@
+# API des notifications et consommateur de article.publie. OIDC_ISSUER est passé au déploiement.
+containerPort: 3001
+env:
+  OIDC_JWKS_URI: http://keycloak-service.keycloak.svc:8080/auth/realms/collector/protocol/openid-connect/certs
+  DB_NAME: notification
+  DB_SSL_MODE: require
+envFromSecrets: [rds, rabbitmq]
+ingress:
+  path: /api/notifications
+  order: 30
+serviceMonitor:
+  enabled: true
+networkPolicy:
+  egress: {postgres: true, rabbitmq: true, keycloak: true}

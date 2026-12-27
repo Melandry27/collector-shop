@@ -11,11 +11,8 @@ helm repo add prometheus-community https://prometheus-community.github.io/helm-c
 helm upgrade --install monitoring prometheus-community/kube-prometheus-stack --version 96.2.2 \
   -n monitoring -f infra/platform/monitoring/values.yaml --wait --timeout 8m
 
-# catalog-service depuis ECR (tag = SHA de main) et ServiceMonitors
-export CATALOG_VERSION=<SHA de main>
-export CATALOG_IMAGE=<registre ECR>/catalog-service:$CATALOG_VERSION
-envsubst < infra/platform/monitoring/catalog-service/catalog-service.yaml | kubectl apply -f -
-kubectl apply -f infra/platform/monitoring/servicemonitor-catalog-service.yaml -f infra/platform/monitoring/servicemonitor-rabbitmq.yaml
+# ServiceMonitor de RabbitMQ ; ceux des services sont créés par leur chart Helm (infra/helm)
+kubectl apply -f infra/platform/monitoring/servicemonitor-rabbitmq.yaml
 kubectl apply -k infra/platform/monitoring/dashboards          # dashboard « Collector.shop : vue d'ensemble »
 
 kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80    # http://localhost:3000

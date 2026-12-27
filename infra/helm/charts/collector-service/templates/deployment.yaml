@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "collector-service.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    # Jamais moins de pods que demandé pendant une mise à jour.
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {{- include "collector-service.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "collector-service.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ .Release.Name }}
+      # Aucun composant n'appelle l'API Kubernetes : pas de jeton monté.
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.runAsUser }}
+        runAsGroup: {{ .Values.runAsUser }}
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ .Release.Name }}
+          image: "{{ required "image.registry est obligatoire" .Values.image.registry }}/{{ .Release.Name }}:{{ required "image.tag est obligatoire" .Values.image.tag }}"
+          imagePullPolicy: IfNotPresent
+          {{- with .Values.env }}
+          env:
+            {{- range $name, $value := . }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+          {{- end }}
+          {{- with .Values.envFromSecrets }}
+          envFrom:
+            {{- range . }}
+            - secretRef: {name: {{ . }}}
+            {{- end }}
+          {{- end }}
+          ports:
+            - {name: http, containerPort: {{ .Values.containerPort }}}
+          startupProbe:
+            httpGet: {path: {{ .Values.probes.livenessPath }}, port: http}
+            periodSeconds: 5
+            failureThreshold: {{ .Values.probes.startupFailureThreshold }}
+          readinessProbe:
+            httpGet: {path: {{ .Values.probes.readinessPath }}, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: {{ .Values.probes.livenessPath }}, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 3
+          lifecycle:
+            # Laisse à l'ALB le temps de retirer le pod avant SIGTERM : pas d'erreur pendant une mise à jour.
+            preStop:
+              sleep: {seconds: 15}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            {{- range .Values.writablePaths }}
+            - {name: {{ .name }}, mountPath: {{ .path }}}
+            {{- end }}
+      volumes:
+        {{- range .Values.writablePaths }}
+        - name: {{ .name }}
+          emptyDir: {}
+        {{- end }}
