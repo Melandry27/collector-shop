@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { categoryLabel } from '../categories';
 import { useApi } from '../api/api-context';
 import type { Category } from '../api/types';
 import { useQuery } from '../api/useQuery';
@@ -56,7 +57,7 @@ function InterestsForm({ categories, initial }: { categories: Category[]; initia
         {categories.map((category) => (
           <label key={category.id}>
             <input type="checkbox" checked={selected.has(category.id)} onChange={() => toggle(category.id)} />
-            {category.name}
+            {categoryLabel(t, category)}
           </label>
         ))}
       </fieldset>

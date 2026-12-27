@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
+import { categoryLabel } from '../categories';
 import { useApi } from '../api/api-context';
 import { useQuery } from '../api/useQuery';
 import { Photo } from '../components/Photo';
@@ -41,7 +42,7 @@ export function Catalog() {
             {categories.status === 'success' &&
               categories.data.map((category) => (
                 <option key={category.id} value={category.id}>
-                  {category.name}
+                  {categoryLabel(t, category)}
                 </option>
               ))}
           </select>

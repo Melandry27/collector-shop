@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useApi } from '../api/api-context';
 import { ApiError } from '../api/client';
-import { PHOTO_TYPES, type ReviewResult } from '../api/types';
+import { PHOTO_TYPES, type ReviewResult, type SellerArticleDetail } from '../api/types';
 import { useQuery } from '../api/useQuery';
 import { QueryError } from '../components/QueryError';
 import { Reasons, StatusBadge } from '../components/StatusBadge';
-import { parseEuros } from '../format';
+import { categoryLabel } from '../categories';
+import { formatEuros, parseEuros } from '../format';
 import { usePhotoUploads, type PhotoItem } from './usePhotoUploads';
 
 type FieldName = 'photos' | 'title' | 'category' | 'description' | 'price' | 'shipping';
@@ -15,11 +16,30 @@ type Errors = Partial<Record<FieldName, string>>;
 const FIELD_ORDER: FieldName[] = ['photos', 'title', 'category', 'description', 'price', 'shipping'];
 
 export function Publish() {
+  return <ArticleForm />;
+}
+
+/** Formulaire de publication ou, avec `article`, de correction d'un article refusé. */
+export function ArticleForm({ article }: Readonly<{ article?: SellerArticleDetail }>) {
   const { t } = useTranslation();
   const api = useApi();
   const categories = useQuery('categories', api.categories);
-  const { photos, rejections, add, remove, retry } = usePhotoUploads();
-  const [values, setValues] = useState({ title: '', category: '', description: '', price: '', shipping: '' });
+  const { photos, rejections, add, remove, retry } = usePhotoUploads(
+    article?.photoKeys.map((key, index) => ({
+      key,
+      url: article.photoUrls[index] ?? '',
+      name: t('edit.photoName', { n: index + 1 }),
+    })),
+  );
+  const [values, setValues] = useState(() => ({
+    title: article?.title ?? '',
+    category: article?.categoryId ?? '',
+    description: article?.description ?? '',
+    price: article ? formatEuros(article.priceCents) : '',
+    shipping: article ? formatEuros(article.shippingCents) : '',
+  }));
+  // Article déjà enregistré et refusé : la soumission suivante le corrige au lieu d'en créer un autre.
+  const [refusedId, setRefusedId] = useState(article?.id);
   const [errors, setErrors] = useState<Errors>({});
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string[] | null>(null);
@@ -58,20 +78,22 @@ export function Publish() {
 
     setSending(true);
     try {
-      setResult(
-        await api.submitArticle({
-          title: values.title.trim(),
-          description: values.description.trim(),
-          categoryId: values.category,
-          priceCents: price,
-          shippingCents: shipping,
-          photoKeys,
-        }),
-      );
+      const submission = {
+        title: values.title.trim(),
+        description: values.description.trim(),
+        categoryId: values.category,
+        priceCents: price,
+        shippingCents: shipping,
+        photoKeys,
+      };
+      const review = refusedId ? await api.resubmitArticle(refusedId, submission) : await api.submitArticle(submission);
+      setRefusedId(review.id);
+      setResult(review);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) setFailure([t('errors.sessionBody')]);
       else if (error instanceof ApiError && error.status === 403) setFailure([t('errors.forbiddenBody')]);
       else if (error instanceof ApiError && error.status === 400 && error.messages.length) setFailure(error.messages);
+      else if (error instanceof ApiError && error.status === 409) setFailure([t('edit.notRefused')]);
       else setFailure([t('publish.errors.network')]);
     } finally {
       setSending(false);
@@ -133,8 +155,9 @@ export function Publish() {
 
   return (
     <div className="page page-form">
-      <h1>{t('publish.title')}</h1>
-      <p className="lead">{t('publish.intro')}</p>
+      <h1>{t(article ? 'edit.title' : 'publish.title')}</h1>
+      <p className="lead">{t(article ? 'edit.intro' : 'publish.intro')}</p>
+      {article && <Reasons codes={article.reasons} />}
       {categories.status === 'error' && <QueryError error={categories.error} retry={categories.retry} />}
       <form ref={form} noValidate onSubmit={(event) => void submit(event)}>
         <div className="field">
@@ -177,7 +200,7 @@ export function Publish() {
           {photos.length > 0 && (
             <ul className="uploads">
               {photos.map((photo) => (
-                <PhotoTile key={photo.id} photo={photo} onRemove={() => remove(photo.id)} onRetry={() => retry(photo.id, photo.file)} />
+                <PhotoTile key={photo.id} photo={photo} onRemove={() => remove(photo.id)} onRetry={() => photo.file && retry(photo.id, photo.file)} />
               ))}
             </ul>
           )}
@@ -194,7 +217,7 @@ export function Publish() {
             {categories.status === 'success' &&
               categories.data.map((category) => (
                 <option key={category.id} value={category.id}>
-                  {category.name}
+                  {categoryLabel(t, category)}
                 </option>
               ))}
           </select>
@@ -236,7 +259,7 @@ export function Publish() {
 
 function PhotoTile({ photo, onRemove, onRetry }: { photo: PhotoItem; onRemove: () => void; onRetry: () => void }) {
   const { t } = useTranslation();
-  const name = photo.file.name;
+  const { name } = photo;
   return (
     <li className={`upload upload-${photo.status}`}>
       <img className="photo" src={photo.previewUrl} alt={t('publish.preview', { name })} />
