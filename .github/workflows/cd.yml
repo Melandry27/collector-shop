@@ -169,9 +169,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # Commit de main par défaut (pas de « ref ») : ce job n'exécute que le plan et le script de main,
+      # jamais un commit fourni par l'événement déclencheur (CodeQL, cache poisoning).
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.COMMIT_SHA }}
       - name: OWASP ZAP (baseline, plan tests/security/zap.yaml)
         env:
           ZAP_TARGET: ${{ needs.deploy.outputs.url }}
